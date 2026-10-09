@@ -1,0 +1,20 @@
+# Personal reference photos/videos of Muffin (kept out of the repo)
+ref/
+
+# Rust build output
+desktop-pet/target/
+
+# Downloaded CC0 assets (Poly Haven) - re-create with:
+#   python3 tools/fetch_polyhaven.py
+#   /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python blender/scripts/10_game_props.py
+blender/source_models/
+desktop-pet/assets/polyhaven/
+
+# Blender: generated scene/textures (rebuild with blender/scripts/build.py) and backups
+blender/muffin.blend
+blender/*.blend1
+blender/textures/
+
+# OS / editor noise
+.DS_Store
+*.swp
