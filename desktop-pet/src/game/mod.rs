@@ -74,14 +74,8 @@ pub struct PropManifest {
 
 impl PropManifest {
     fn load() -> Self {
-        let path = std::path::Path::new(&crate::assets_dir()).join("polyhaven/props/manifest.json");
-        match std::fs::read_to_string(&path).map(|s| serde_json::from_str::<Vec<PropInfo>>(&s)) {
-            Ok(Ok(items)) => Self { items },
-            other => {
-                warn!("no prop manifest at {} ({:?}); scenes use primitives only", path.display(), other.err());
-                Self::default()
-            }
-        }
+        let bytes = crate::scenery::file("polyhaven/props/manifest.json");
+        Self { items: serde_json::from_slice(bytes).expect("embedded prop manifest is valid JSON") }
     }
 }
 

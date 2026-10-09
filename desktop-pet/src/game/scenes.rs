@@ -87,26 +87,6 @@ fn chochin(k: &mut Kit, pos: Vec3, radius: f32, color: Color, nits: f32, light: 
     }
 }
 
-fn cedar(k: &mut Kit, x: f32, z: f32, h: f32, bark: &Handle<StandardMaterial>, leaf: &Handle<StandardMaterial>) {
-    k.pillar(Vec3::new(x, 0.0, z), 0.22 * h / 10.0 + 0.1, h * 0.55, bark);
-    for i in 0..4 {
-        let t = i as f32 / 4.0;
-        let r = (2.4 - 1.6 * t) * h / 11.0;
-        k.cone(Vec3::new(x, h * (0.28 + 0.18 * t), z), r, h * 0.36, 9, leaf);
-    }
-    k.block_circle(x, z, 0.35);
-}
-
-fn round_tree(k: &mut Kit, x: f32, z: f32, h: f32, bark: &Handle<StandardMaterial>, leaf: &Handle<StandardMaterial>) {
-    k.pillar(Vec3::new(x, 0.0, z), 0.13, h * 0.6, bark);
-    k.put(
-        Sphere::new(1.0).mesh().ico(3).unwrap(),
-        leaf,
-        Transform::from_xyz(x, h * 0.75, z).with_scale(Vec3::new(h * 0.32, h * 0.27, h * 0.32)),
-    );
-    k.block_circle(x, z, 0.25);
-}
-
 fn vending_machine(k: &mut Kit, pos: Vec3, facing: f32) {
     let rows = 4;
     let tex = k.image(128, 256, |x, y| {
@@ -133,19 +113,11 @@ fn vending_machine(k: &mut Kit, pos: Vec3, facing: f32) {
     k.block_rect(pos + Vec3::Y * 0.9, Vec3::new(1.1, 1.8, 1.1));
 }
 
-fn street_lamp(k: &mut Kit, x: f32, z: f32, pole: &Handle<StandardMaterial>, lamp: &Handle<StandardMaterial>) {
-    k.pillar(Vec3::new(x, 0.0, z), 0.06, 4.2, pole);
-    k.cube(Vec3::new(x, 4.25, z), Vec3::new(0.5, 0.12, 0.25), pole);
-    k.cube(Vec3::new(x, 4.17, z), Vec3::new(0.42, 0.05, 0.18), lamp);
-    k.light(Vec3::new(x, 4.0, z), srgb(235, 240, 255), 40_000.0, 16.0, false);
-    k.block_circle(x, z, 0.12);
-}
-
-/// Scanned CC0 model if available, else nothing. Returns whether it was placed.
-fn scan(k: &mut Kit, asset: &str, pos: Vec3, scale: f32, collide: bool) -> bool {
+/// A random variant of a scanned CC0 model with a random heading.
+fn scan(k: &mut Kit, asset: &str, pos: Vec3, scale: f32, collide: bool) {
     let pick = k.rng.random_range(0..16);
     let yaw = k.rng.random_range(0.0..std::f32::consts::TAU);
-    k.model(asset, pick, pos, yaw, scale, collide).is_some()
+    k.model(asset, pick, pos, yaw, scale, collide);
 }
 
 /// Scatter `n` copies of `asset` in a rectangle, keeping a corridor |x| < keep_clear free.
@@ -191,8 +163,6 @@ fn shrine(k: &mut Kit) {
     let roof = k.pbr("grey_roof_tiles", 1.2, srgb(150, 160, 160), 0.7);
     let white = k.mat(srgb(225, 220, 205), 0.8);
     let rope = k.mat(srgb(196, 170, 110), 0.9);
-    let bark = k.mat(srgb(46, 32, 24), 0.95);
-    let leaf = k.mat(srgb(16, 34, 22), 0.9);
 
     k.ground(Vec3::ZERO, Vec2::new(120.0, 120.0), &soil);
     k.ground(Vec3::new(0.0, 0.003, -9.0), Vec2::new(12.0, 48.0), &gravel);
@@ -276,7 +246,7 @@ fn shrine(k: &mut Kit) {
             k.pillar(Vec3::new(x, 0.0, z), 0.05, 2.0, &dark_wood);
         }
     }
-    // sacred forest: scanned firs standing in for sugi, primitive cedars as a fallback
+    // sacred forest: scanned firs standing in for sugi
     let mut spots = Vec::new();
     for _ in 0..30 {
         let side = if k.rng.random::<bool>() { 1.0 } else { -1.0 };
@@ -291,9 +261,7 @@ fn shrine(k: &mut Kit) {
         let r: f32 = k.rng.random();
         let variant = if r < 0.06 { 0 } else if r < 0.3 { 1 } else { 2 };
         let yaw = k.rng.random_range(0.0..std::f32::consts::TAU);
-        if k.model("fir_tree_01", variant, Vec3::new(p.x, 0.0, p.y), yaw, s, true).is_none() {
-            cedar(k, p.x, p.y, 14.0 * s, &bark, &leaf);
-        }
+        k.model("fir_tree_01", variant, Vec3::new(p.x, 0.0, p.y), yaw, s, true);
     }
     // undergrowth along the approach and under the trees
     scatter(k, "fern_02", 70, Vec2::new(-14.0, -30.0), Vec2::new(14.0, 14.0), 4.2, (0.8, 1.4), false);
@@ -328,10 +296,6 @@ fn campus(k: &mut Kit) {
     let paving = k.pbr("granite_tile", 2.0, srgb(170, 170, 175), 1.0);
     let lawn = k.pbr("leafy_grass", 2.5, srgb(160, 180, 150), 1.0);
     let concrete = k.pbr("concrete_wall_008", 2.0, Color::WHITE, 0.9);
-    let pole = k.mat(srgb(60, 62, 66), 0.5);
-    let lamp = k.glow(srgb(235, 240, 255), 600.0);
-    let bark = k.mat(srgb(55, 42, 32), 0.95);
-    let leaf = k.mat(srgb(24, 52, 28), 0.9);
 
     k.ground(Vec3::ZERO, Vec2::new(160.0, 160.0), &asphalt);
     k.ground(Vec3::new(0.0, 0.004, -4.0), Vec2::new(16.0, 52.0), &paving);
@@ -433,12 +397,8 @@ fn campus(k: &mut Kit) {
     while z > -22.0 {
         for x in [-8.6f32, 8.6] {
             let yaw = if x < 0.0 { 0.0 } else { PI };
-            match k.model("street_lamp_01", 0, Vec3::new(x, 0.0, z), yaw, 1.15, true) {
-                Some(size) => {
-                    k.light(Vec3::new(x, size.y - 0.35, z), srgb(235, 240, 255), 40_000.0, 16.0, false);
-                }
-                None => street_lamp(k, x, z, &pole, &lamp),
-            }
+            let size = k.model("street_lamp_01", 0, Vec3::new(x, 0.0, z), yaw, 1.15, true);
+            k.light(Vec3::new(x, size.y - 0.35, z), srgb(235, 240, 255), 40_000.0, 16.0, false);
         }
         z -= 9.0;
     }
@@ -447,10 +407,7 @@ fn campus(k: &mut Kit) {
         let x = side * k.rng.random_range(10.5..20.5);
         let z = k.rng.random_range(-8.0..16.0);
         let s = k.rng.random_range(1.5..2.1);
-        if !scan(k, "island_tree_02", Vec3::new(x, 0.0, z), s, true) {
-            let h = k.rng.random_range(4.5..7.0);
-            round_tree(k, x, z, h, &bark, &leaf);
-        }
+        scan(k, "island_tree_02", Vec3::new(x, 0.0, z), s, true);
     }
     scatter(k, "shrub_02", 16, Vec2::new(-21.0, -8.0), Vec2::new(21.0, 16.0), 10.2, (0.6, 0.9), true);
     scatter(k, "grass_medium_02", 120, Vec2::new(-22.0, -8.0), Vec2::new(22.0, 16.0), 9.5, (1.2, 2.0), false);
@@ -458,9 +415,8 @@ fn campus(k: &mut Kit) {
     for z in [12.0f32, 3.0, -6.0, -15.0] {
         for (x, yaw) in [(-7.3f32, FRAC_PI_2), (7.3, -FRAC_PI_2)] {
             k.model("painted_wooden_bench", 0, Vec3::new(x, 0.0, z + 2.5), yaw, 1.0, true);
-            if k.model("planter_box_02", 0, Vec3::new(x, 0.0, z - 1.5), yaw, 1.2, true).is_some() {
-                scan(k, "shrub_04", Vec3::new(x, 0.45, z - 1.5), 1.0, false);
-            }
+            k.model("planter_box_02", 0, Vec3::new(x, 0.0, z - 1.5), yaw, 1.2, true);
+            scan(k, "shrub_04", Vec3::new(x, 0.45, z - 1.5), 1.0, false);
         }
     }
     // bicycles by the lab block

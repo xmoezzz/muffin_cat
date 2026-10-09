@@ -1,5 +1,7 @@
 # Build Muffin for Windows x64, macOS (Apple Silicon) and Linux x64 on every push / PR.
-# Pushing a tag like `v0.1.0` also publishes a GitHub Release with the three packages.
+# Each build is ONE self-contained executable: the cat and all night-walk scenery are
+# embedded at compile time (desktop-pet/build.rs refuses to build without them).
+# Pushing a tag like `v0.1.0` also publishes a GitHub Release with the three executables.
 name: build
 
 on:
@@ -19,7 +21,8 @@ env:
 
 jobs:
   # The night-walk scenes use CC0 Poly Haven textures and models. They're git-ignored, so
-  # download them and optimise the models with headless Blender once, cached by script hash.
+  # download them and optimise the models with headless Blender once, cached by script hash;
+  # every platform build then embeds them into its executable.
   assets:
     name: game assets (Poly Haven, CC0)
     runs-on: ubuntu-24.04
@@ -113,45 +116,25 @@ jobs:
           workspaces: desktop-pet
           key: ${{ matrix.target }}
 
-      - name: Build (release)
-        run: cargo build --release --locked --target ${{ matrix.target }}
-
-      - uses: actions/download-artifact@v8
+      - name: Fetch scenery to embed
+        uses: actions/download-artifact@v8
         with:
           name: polyhaven-assets
           path: desktop-pet/assets/polyhaven
 
-      - name: Package
+      - name: Build (release, everything embedded)
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Package (single executable)
         id: pkg
         run: |
           version="${GITHUB_REF_NAME//\//-}"
-          dir="muffin-pet-${version}-${{ matrix.name }}"
-          mkdir -p "$dir/assets"
-          cp "target/${{ matrix.target }}/release/${{ matrix.exe }}" "$dir/"
-          cp -R assets/polyhaven "$dir/assets/"
-          cat > "$dir/README.txt" <<'EOF'
-          Muffin - a British Longhair desktop pet
-
-          Run muffin-pet (muffin-pet.exe on Windows). Keep the assets/ folder next to it:
-          it holds the night-walk game scenery (the cat itself is built into the program).
-
-          Mouse: left-click to pet, drag to carry, right-click to sit / nap.
-          Click the cat three times quickly for the fullscreen night walk; Esc returns.
-          Options: --size <factor>  --speed <factor>  --bottom <px>
-
-          macOS: the app is not notarised. If macOS refuses to open it, run
-            xattr -dr com.apple.quarantine muffin-pet
-          Linux: needs a desktop with X11 or Wayland and ALSA/udev (standard on desktop distros).
-
-          Scenery textures and models: Poly Haven (https://polyhaven.com), CC0.
-          EOF
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            7z a -tzip "../$dir.zip" "$dir" > /dev/null
-            echo "file=$dir.zip" >> "$GITHUB_OUTPUT"
-          else
-            tar -czf "../$dir.tar.gz" "$dir"
-            echo "file=$dir.tar.gz" >> "$GITHUB_OUTPUT"
-          fi
+          ext=""
+          [ "${{ runner.os }}" = "Windows" ] && ext=".exe"
+          out="muffin-pet-${version}-${{ matrix.name }}${ext}"
+          cp "target/${{ matrix.target }}/release/${{ matrix.exe }}" "../$out"
+          chmod +x "../$out"
+          echo "file=$out" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
         with:

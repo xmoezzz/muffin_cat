@@ -14,6 +14,19 @@ mod game;
 mod input;
 mod pet;
 
+/// Scenery files baked into the binary by build.rs. Everything ships inside the executable.
+pub(crate) mod scenery {
+    include!(concat!(env!("OUT_DIR"), "/scenery.rs"));
+
+    pub fn file(path: &str) -> &'static [u8] {
+        SCENERY
+            .iter()
+            .find(|(p, _)| *p == path)
+            .map(|(_, b)| *b)
+            .unwrap_or_else(|| panic!("{path} is not embedded"))
+    }
+}
+
 use bevy::prelude::*;
 use bevy::window::{CompositeAlphaMode, PresentMode, WindowLevel, WindowResolution};
 
@@ -44,16 +57,11 @@ fn main() {
                 .set(WindowPlugin {
                     primary_window: Some(window),
                     ..default()
-                })
-                .set(AssetPlugin {
-                    file_path: assets_dir(),
-                    ..default()
                 }),
         )
         .insert_resource(cfg)
         .add_plugins((cat::CatPlugin, pet::PetPlugin, input::InputPlugin, game::GamePlugin, debug::DebugPlugin));
 
-    #[cfg(feature = "embed")]
     cat::embed_model(&mut app);
 
     app.run();
@@ -67,26 +75,4 @@ fn alpha_mode() -> CompositeAlphaMode {
     } else {
         CompositeAlphaMode::Auto
     }
-}
-
-/// Where the `assets/` folder is: next to the executable when shipped, the crate's own
-/// `assets/` during development (`cargo run`, or running target/<profile>/muffin-pet directly).
-pub(crate) fn assets_dir() -> String {
-    let has_assets = |dir: &std::path::Path| dir.join("polyhaven").is_dir() || dir.join("muffin.glb").is_file();
-    let mut candidates = Vec::new();
-    if let Some(dir) = std::env::var_os("CARGO_MANIFEST_DIR") {
-        candidates.push(std::path::PathBuf::from(dir).join("assets"));
-    }
-    if let Some(exe_dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())) {
-        for up in ["assets", "../assets", "../../assets"] {
-            candidates.push(exe_dir.join(up));
-        }
-    }
-    candidates.push(std::path::PathBuf::from("assets"));
-    candidates
-        .into_iter()
-        .find(|d| has_assets(d))
-        .and_then(|d| d.canonicalize().ok())
-        .map(|d| d.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "assets".into())
 }

@@ -134,7 +134,7 @@ impl<'a, 'w, 's> Kit<'a, 'w, 's> {
                 d.set_anisotropic_filter(8);
                 s.sampler = ImageSampler::Descriptor(d);
             })
-            .load(format!("polyhaven/textures/{id}/{kind}.jpg"))
+            .load(format!("embedded://polyhaven/textures/{id}/{kind}.jpg"))
     }
 
     /// Scanned PBR surface. `tile_m` is how many metres one texture repeat covers (kit meshes
@@ -216,16 +216,14 @@ impl<'a, 'w, 's> Kit<'a, 'w, 's> {
         self.spawn_mesh(mesh, mat, Transform::from_translation(base + Vec3::Y * height * 0.5))
     }
 
-    /// A Poly Haven model by asset name (see assets/polyhaven/models/manifest.json). `pick`
+    /// A Poly Haven model by asset name (from the embedded props manifest). `pick`
     /// chooses among the asset's variants; `collide` adds a trunk-sized collision circle.
-    pub fn model(&mut self, asset: &str, pick: usize, pos: Vec3, yaw: f32, scale: f32, collide: bool) -> Option<Vec3> {
+    pub fn model(&mut self, asset: &str, pick: usize, pos: Vec3, yaw: f32, scale: f32, collide: bool) -> Vec3 {
         let variants: Vec<&super::PropInfo> = self.props.items.iter().filter(|p| p.asset == asset).collect();
-        if variants.is_empty() {
-            return None;
-        }
+        assert!(!variants.is_empty(), "prop '{asset}' is not in the embedded manifest");
         let p = variants[pick % variants.len()];
         let mut e = self.cmd.spawn((
-            WorldAssetRoot(self.assets.load(GltfAssetLabel::Scene(0).from_asset(p.file.clone()))),
+            WorldAssetRoot(self.assets.load(GltfAssetLabel::Scene(0).from_asset(format!("embedded://{}", p.file)))),
             Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(yaw)).with_scale(Vec3::splat(scale)),
             GameEntity,
         ));
@@ -240,7 +238,7 @@ impl<'a, 'w, 's> Kit<'a, 'w, 's> {
         if collide {
             self.block_circle(pos.x, pos.z, (p.foot * scale).clamp(0.1, 1.5));
         }
-        Some(Vec3::from(p.size) * scale)
+        Vec3::from(p.size) * scale
     }
 
     pub fn ball(&mut self, center: Vec3, radius: f32, mat: &Handle<StandardMaterial>) -> Entity {

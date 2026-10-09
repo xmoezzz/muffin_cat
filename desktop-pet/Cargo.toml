@@ -20,8 +20,5 @@ opt-level = 3
 [profile.release]
 lto = "thin"
 codegen-units = 1
+strip = true
 
-[features]
-default = ["embed"]
-# Bake assets/muffin.glb into the executable so the pet ships as a single file.
-embed = []

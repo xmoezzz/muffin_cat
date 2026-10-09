@@ -19,7 +19,7 @@ A desktop pet of Muffin, a cream-and-white British Longhair. She strolls along t
 
 ## Usage
 
-Download the archive for your system from [Releases](../../releases) (Windows x64 / macOS Apple Silicon / Linux x64), unpack it and run `muffin-pet`. Keep the `assets` folder next to the program.
+Download the single executable for your system from [Releases](../../releases) (Windows x64 / macOS Apple Silicon / Linux x64) and run it. Everything (the cat and all scenery) is inside that one file.
 
 | Input | Action |
 | --- | --- |
@@ -31,16 +31,20 @@ Download the archive for your system from [Releases](../../releases) (Windows x6
 
 In the game: WASD to move, Shift to run, Space to jump, E to sit, L to lick, drag the mouse to turn the camera, 1/2/3 to switch scenes.
 
-> macOS: if the app won't open, run `xattr -dr com.apple.quarantine muffin-pet`
+> macOS / Linux: make it executable first with `chmod +x muffin-pet-*`. On macOS, if it still won't open, run `xattr -dr com.apple.quarantine muffin-pet-*`.
 
 ## Build from source
 
+The scenery is embedded at compile time, so fetch and optimise it once first (needs Blender):
+
 ```sh
+python3 tools/fetch_polyhaven.py
+blender -b --factory-startup --python blender/scripts/10_game_props.py
 cd desktop-pet
 cargo run --release
 ```
 
-The cat model is generated in Blender by the scripts in `blender/scripts/`; the game scenery is downloaded with `tools/fetch_polyhaven.py`.
+The cat model is generated in Blender by the scripts in `blender/scripts/`.
 
 ## Credits
 

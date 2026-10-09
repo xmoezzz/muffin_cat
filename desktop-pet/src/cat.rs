@@ -47,7 +47,6 @@ impl Plugin for CatPlugin {
     }
 }
 
-#[cfg(feature = "embed")]
 pub fn embed_model(app: &mut App) {
     use bevy::asset::io::embedded::EmbeddedAssetRegistry;
     use std::path::{Path, PathBuf};
@@ -58,6 +57,11 @@ pub fn embed_model(app: &mut App) {
             Path::new("muffin.glb"),
             include_bytes!("../assets/muffin.glb").as_slice(),
         );
+    // night-walk scenery (Poly Haven textures + optimised props), see build.rs
+    let registry = app.world_mut().resource_mut::<EmbeddedAssetRegistry>();
+    for (path, bytes) in crate::scenery::SCENERY {
+        registry.insert_asset(PathBuf::from(path), Path::new(path), *bytes);
+    }
 }
 
 /// Every clip exported from Blender (`blender/scripts/07_anim.py`).
@@ -153,7 +157,7 @@ fn setup(
     mut images: ResMut<Assets<Image>>,
 ) {
     let path = cfg.model.clone().unwrap_or_else(|| {
-        if cfg!(feature = "embed") { EMBEDDED_MODEL.into() } else { "muffin.glb".into() }
+        EMBEDDED_MODEL.into()
     });
     commands.insert_resource(CatGltf(asset_server.load(path)));
 
