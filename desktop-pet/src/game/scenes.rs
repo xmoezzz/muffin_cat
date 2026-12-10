@@ -691,7 +691,7 @@ fn shop(k: &mut Kit, m: &ShopMats, kind: ShopKind, side: f32, zc: f32, w: f32) {
             let spines = k.image(256, 128, |x, y| {
                 let shelf = y % 32 < 3;
                 let book = (x / 7) as u32;
-                let h = (book * 2_654_435_761u32) >> 24;
+                let h = book.wrapping_mul(2_654_435_761u32) >> 24;
                 if shelf { [60, 40, 25, 255] } else { [(80 + h % 150) as u8, (50 + (h * 7) % 120) as u8, (40 + (h * 13) % 100) as u8, 255] }
             });
             let shelf = k.textured(spines.clone(), Some((spines, 1.6)), 0.6);
