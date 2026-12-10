@@ -1,7 +1,7 @@
 # Muffin - step 9: export the rigged, animated cat to assets/muffin.glb and fix up materials.
 import bpy, json, struct, os
 
-ROOT = "/Users/xmoe/Documents/muffin"
+ROOT = os.environ.get("MUFFIN_ROOT") or (os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) if "__file__" in globals() else os.getcwd())
 OUT = os.path.join(ROOT, "desktop-pet", "assets", "muffin.glb")
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 
@@ -63,18 +63,18 @@ for m in gltf.get("materials", []):
         pbr["roughnessFactor"] = 0.6
     elif name == "HairCard":
         m["alphaMode"] = "MASK"
-        m["alphaCutoff"] = 0.35
+        m["alphaCutoff"] = 0.32
         m["doubleSided"] = True
         pbr = m.setdefault("pbrMetallicRoughness", {})
         pbr["metallicFactor"] = 0.0
-        pbr["roughnessFactor"] = 0.5
+        pbr["roughnessFactor"] = 0.65
     elif name == "Cornea":
         m["alphaMode"] = "BLEND"
         pbr = m.setdefault("pbrMetallicRoughness", {})
-        pbr["baseColorFactor"] = [1, 1, 1, 0.04]
+        pbr["baseColorFactor"] = [1, 1, 1, 0.035]
         pbr["metallicFactor"] = 0.0
-        pbr["roughnessFactor"] = 0.03
-    elif name in ("LidSkin", "Eyelid"):
+        pbr["roughnessFactor"] = 0.02
+    elif name in ("LidSkin", "LidSeam", "Eyelid"):
         m["doubleSided"] = True
 
 for s in gltf.get("samplers", []):

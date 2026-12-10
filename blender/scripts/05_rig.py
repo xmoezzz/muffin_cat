@@ -36,8 +36,8 @@ bone("hips", (0, 0.10, 0.20), (0, 0.18, 0.20), "root")
 bone("spine_01", (0, 0.10, 0.20), (0, 0.02, 0.202), "root")
 bone("spine_02", (0, 0.02, 0.202), (0, -0.06, 0.208), "spine_01", True)
 bone("chest", (0, -0.06, 0.208), (0, -0.12, 0.225), "spine_02", True)
-bone("neck", (0, -0.12, 0.225), (0, -0.175, 0.29), "chest", True)
-bone("head", (0, -0.175, 0.29), (0, -0.27, 0.335), "neck", True)
+bone("neck", (0, -0.12, 0.225), (0, -0.175, 0.285), "chest", True)
+bone("head", (0, -0.175, 0.285), (0, -0.27, 0.328), "neck", True)
 for s, sx in (("L", 1), ("R", -1)):
     lid = bpy.data.objects.get(f"Lid_{s}")
     if lid is not None:
@@ -56,11 +56,11 @@ if tongue is not None:
     bone("tongue_01", root, mid, "head")
     bone("tongue_02", mid, tip, "tongue_01", True)
 
-# tail follows the metaball spine of the tail
+# tail follows the gently curved metaball spine of the tail
 pts = []
 for i in range(7):
     t = i / 6
-    pts.append((0, 0.18 + t * 0.30, 0.205 - 0.05 * t + 0.03 * math.sin(t * math.pi)))
+    pts.append((0, 0.18 + t * 0.290, 0.204 - 0.025 * math.sin(t * math.pi * 0.85) + 0.036 * (t ** 1.55)))
 prev = "hips"
 for i in range(6):
     n = f"tail_{i + 1:02d}"

@@ -1,4 +1,5 @@
-# Muffin - step 4b: nose leather, eyelid rims, whiskers (all ride on the head bone later).
+# Muffin - step 4b: nose leather, crisp feline eyeliner rims, blink lids, whiskers, mouth,
+# tongue, and fluffy white ear furnishings (all ride on the head/ear bones later).
 import bpy, bmesh, math
 import numpy as np
 from mathutils import Vector, Matrix
@@ -29,38 +30,33 @@ def surface_point(origin, direction):
     hit = bvh.ray_cast(Vector(origin), Vector(direction).normalized())
     return hit[0], hit[1]
 
-# ---------------- nose leather: rounded inverted triangle with nostrils ----------------
-p, n = surface_point((0, -0.5, 0.311), (0, 1, 0))
+# ---------------- nose leather: dainty pink rounded inverted triangle with soft nostrils ----------------
+p, n = surface_point((0, -0.5, 0.3125), (0, 1, 0))
 bm = bmesh.new()
 bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=20, radius=1.0)
 for v in bm.verts:
     x, y, z = v.co
-    w = 0.0118 * (0.55 + 0.45 * (z + 1) / 2)       # wider at top: inverted triangle
-    v.co = Vector((x * w, y * 0.0052, z * 0.0082))
-    # nostril dimples on the lower front
+    w = 0.0108 * (0.44 + 0.56 * (z + 1) / 2)       # dainty salmon-pink nose matching 7bf6a16c
+    v.co = Vector((x * w, y * 0.0046, z * 0.0072))
+    # crisp cute comma nostril dimples on lower front
     for sx in (-1, 1):
-        d = math.hypot(v.co.x - sx * 0.0036, v.co.z + 0.0012)
+        d = math.hypot(v.co.x - sx * 0.0035, v.co.z + 0.0012)
         if v.co.y < 0 and d < 0.0022:
-            v.co.y += 0.0016 * (1 - d / 0.0022)
+            v.co.y += 0.0018 * (1 - d / 0.0022)
 nm = bpy.data.meshes.new("Nose")
 bm.to_mesh(nm); bm.free()
 nose = bpy.data.objects.new("Nose", nm)
 scene.collection.objects.link(nose)
 for f in nm.polygons:
     f.use_smooth = True
-nm.materials.append(mat("NoseLeather", (0.86, 0.40, 0.38), 0.45))   # salmon pink
-# sit on the muzzle, tipped back to follow the face plane
-nose.matrix_world = (Matrix.Translation(p + Vector((0, 0.0024, 0.001)))   # set into the muzzle
-                     @ Matrix.Rotation(math.radians(-18), 4, 'X'))
+nm.materials.append(mat("NoseLeather", (0.93, 0.44, 0.46), 0.36))
+nose.matrix_world = (Matrix.Translation(p + Vector((0, 0.0010, 0.0005)))
+                     @ Matrix.Rotation(math.radians(-15), 4, 'X'))
 
-# ---------------- eyelid mask: fur-coloured shell with an almond opening ----------------
-# Muffin's eyes are almond shaped (outer corner a little higher, small tear-duct notch at the
-# inner corner) with a thin dark rim, and the fur comes right up to that rim. A shell slightly
-# larger than the eyeball, open only in that almond, gives exactly this; the blink lids slide
-# underneath it.
+# ---------------- feline eyeliner & lid rim: authentic almond-round British Longhair eyes ----------------
 EYE_R = bpy.data.objects["Eye_L"].dimensions.x / 2
-MASK_R = EYE_R * 1.055
-APER_A, APER_UP, APER_LO = 0.98, 0.55, 0.60       # half-width / upper / lower extents (x R)
+MASK_R = EYE_R * 1.045
+APER_A, APER_UP, APER_LO = 0.96, 0.64, 0.70
 
 body_bvh = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
 body_col = body.data.color_attributes["Coat"]
@@ -72,38 +68,39 @@ def coat_at(p):
     return c
 
 def aperture(xn, outward):
-    """Upper/lower boundary (in units of R) of the almond at normalised x in [-1, 1]."""
+    """Upper/lower boundary (in units of R) of the eye opening at normalised x in [-1, 1]."""
     t = max(0.0, 1 - xn * xn)
-    tilt = 0.12 * xn * outward
-    up = APER_UP * t ** 0.62 + tilt
-    lo = -APER_LO * t ** 0.75 + tilt
-    lo -= 0.16 * math.exp(-((xn + outward) / 0.28) ** 2)      # tear-duct notch, inner corner
+    tilt = 0.09 * xn * outward                     # classic subtle feline slant (outer corner slightly up)
+    up = APER_UP * t ** 0.55 + tilt
+    lo = -APER_LO * t ** 0.62 + tilt
+    lo -= 0.13 * math.exp(-((xn + outward) / 0.24) ** 2)   # crisp inner feline tear-duct corner
     return up, lo
 
-lid_mat = mat("Eyelid", (1, 1, 1), 0.7)
+lid_mat = mat("Eyelid", (1, 1, 1), 0.98)
 nt = lid_mat.node_tree
 bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
 vcn = next((n for n in nt.nodes if n.type == "VERTEX_COLOR"), None) or nt.nodes.new("ShaderNodeVertexColor")
 vcn.layer_name = "Coat"
 nt.links.new(vcn.outputs["Color"], bsdf.inputs["Base Color"])
+if "Specular IOR Level" in bsdf.inputs:
+    bsdf.inputs["Specular IOR Level"].default_value = 0.0
 
 bm = bmesh.new()
 cl = bm.verts.layers.float_color.new("Coat")
-RIM_DARK = (0.10, 0.06, 0.045)
+RIM_DARK = (0.032, 0.020, 0.016)                  # crisp feline dark brown-black eyeliner
 for side in ("L", "R"):
     eye = bpy.data.objects[f"Eye_{side}"]
     mw = eye.matrix_world.copy()
     rot = mw.to_3x3().normalized()
     outward = 1.0 if (rot @ Vector((1, 0, 0))).x * (1 if side == "L" else -1) > 0 else -1.0
-    NPHI, NROW = 72, 9
+    NPHI, NROW = 72, 8
     rows = []
     for j in range(NROW):
-        rho = j / (NROW - 1)                       # 0 at the almond edge -> 1 far around the ball
+        rho = j / (NROW - 1)
         row = []
         for i in range(NPHI):
             phi = 2 * math.pi * i / NPHI
             dx, dz = math.cos(phi), math.sin(phi)
-            # boundary of the almond along this direction (bisection in the projected plane)
             lo_r, hi_r = 0.0, 1.2
             for _ in range(30):
                 mid = (lo_r + hi_r) / 2
@@ -117,27 +114,32 @@ for side in ("L", "R"):
                 else:
                     hi_r = mid
             bx, bz = lo_r * dx, lo_r * dz
-            # edge point on the sphere's front, then sweep back over the ball to ~110 deg
             r2 = min(bx * bx + bz * bz, 0.98)
             edge = Vector((bx, -math.sqrt(1 - r2), bz))
-            back = Vector((dx * math.sin(math.radians(110)), -math.cos(math.radians(110)), dz * math.sin(math.radians(110))))
-            dirv = edge.lerp(back, rho ** 0.8).normalized()
+            # tuck neatly back into the socket (88 deg) instead of bulging past the cheeks
+            back = Vector((dx * math.sin(math.radians(88)), -math.cos(math.radians(88)), dz * math.sin(math.radians(88))))
+            dirv = edge.lerp(back, rho ** 0.85).normalized()
             p_local = dirv * MASK_R
             if j == 0:
-                p_local = dirv * (MASK_R * 0.985)      # rim tucks in toward the eyeball
+                p_local = dirv * (MASK_R * 0.980)  # crisp rim hugs the cornea (> 1.02 * EYE_R)
+            elif j == 1:
+                p_local = dirv * (MASK_R * 0.986)  # smooth eyeliner edge, always outside Eye_L
+            else:
+                # stay strictly outside Eye_L (>= 1.022 * EYE_R) so the eyeball never pokes through
+                p_local = dirv * (MASK_R * 0.984)
             pw = mw @ p_local
             v = bm.verts.new(pw)
-            inner = max(0.0, -dx * outward)              # 1 toward the nose
+            inner = max(0.0, -dx * outward)
             if j <= 1:
-                # dark lid margin; pink third eyelid showing at the inner corner
-                pink = inner ** 6 if j == 0 else 0.0
-                v[cl] = tuple(RIM_DARK[k] * (1 - pink) + (0.55, 0.36, 0.36)[k] * pink for k in range(3)) + (1.0,)
+                pink = (inner ** 7) * 0.42 if j == 0 else 0.0
+                v[cl] = tuple(RIM_DARK[k] * (1 - pink) + (0.62, 0.38, 0.38)[k] * pink for k in range(3)) + (1.0,)
+            elif j == 2:
+                c = coat_at(pw)
+                mix = 0.65
+                v[cl] = tuple(RIM_DARK[k] * (1 - mix) + c[k] * 0.96 * mix for k in range(3)) + (1.0,)
             else:
                 c = coat_at(pw)
-                c = [x * 0.7 for x in c]                # bare lid skin sits in shadow under the fur
-                if j in (3, 4) and dz > 0.25:
-                    c = [x * 0.62 for x in c]           # upper lid fold ("double eyelid") crease
-                v[cl] = (*c, 1.0)
+                v[cl] = (c[0] * 0.96, c[1] * 0.96, c[2] * 0.96, 1.0)
             row.append(v)
         rows.append(row)
     for j in range(NROW - 1):
@@ -154,14 +156,17 @@ lm.materials.append(lid_mat)
 lm.color_attributes.active_color = lm.color_attributes["Coat"]
 lm.color_attributes.render_color_index = lm.color_attributes.find("Coat")
 
-# ---------------- whiskers: tapered curved tubes ----------------
+# ---------------- whiskers: fine tapered graceful curves ----------------
 rng = np.random.default_rng(5)
-wh_mat = mat("Whisker", (0.92, 0.90, 0.86), 0.35)
+wh_mat = mat("Whisker", (0.95, 0.93, 0.90), 0.35)
 bm = bmesh.new()
 
 def whisker(root, direction, length, r0, droop, sides=5, segs=10):
     direction = direction.normalized()
-    side = direction.cross(Vector((0, 0, 1))).normalized()
+    side = direction.cross(Vector((0, 0, 1)))
+    if side.length < 1e-6:
+        side = direction.cross(Vector((1, 0, 0)))
+    side.normalize()
     up = side.cross(direction).normalized()
     pts = []
     for i in range(segs + 1):
@@ -170,9 +175,12 @@ def whisker(root, direction, length, r0, droop, sides=5, segs=10):
     rings = []
     for i, pt in enumerate(pts):
         t = i / segs
-        r = r0 * (1 - 0.9 * t)
+        r = r0 * (1 - 0.88 * t)
         tan = (pts[min(i + 1, segs)] - pts[max(i - 1, 0)]).normalized()
-        s_ = tan.cross(up).normalized()
+        s_ = tan.cross(up)
+        if s_.length < 1e-6:
+            s_ = side
+        s_.normalize()
         u_ = s_.cross(tan).normalized()
         rings.append([bm.verts.new(pt + (s_ * math.cos(2 * math.pi * k / sides)
                                          + u_ * math.sin(2 * math.pi * k / sides)) * r)
@@ -186,33 +194,33 @@ def whisker(root, direction, length, r0, droop, sides=5, segs=10):
         bm.faces.new((rings[-1][k], rings[-1][(k + 1) % sides], tip))
 
 for sx in (-1, 1):
-    # muzzle whiskers: 4 rows on the whisker pad
+    # muzzle whiskers: lush sweeping British Longhair sweeps from the whisker pads
     for row in range(4):
         for k in range(3):
-            o = Vector((sx * (0.010 + 0.0045 * k + rng.uniform(0, 0.002)), -0.6,
-                        0.303 - 0.0035 * row + rng.uniform(-0.001, 0.001)))
+            o = Vector((sx * (0.010 + 0.0048 * k + rng.uniform(0, 0.002)), -0.6,
+                        0.305 - 0.0030 * row + rng.uniform(-0.001, 0.001)))
             p, n = surface_point(o, (0, 1, 0))
             if p is None:
                 continue
-            d = Vector((sx * 1.0, -0.35 + 0.1 * k, 0.12 - 0.12 * row + rng.uniform(-0.05, 0.05)))
-            whisker(p - n * 0.002, d, rng.uniform(0.055, 0.085) * (1 - 0.12 * row),
-                    0.00045, rng.uniform(0.08, 0.18))
-    # brow whiskers above the eyes
-    for k in range(3):
-        o = Vector((sx * (0.021 + 0.006 * k), -0.6, 0.362 + 0.002 * k))
+            d = Vector((sx * 1.0, -0.28 + 0.10 * k, 0.05 - 0.12 * row + rng.uniform(-0.04, 0.04)))
+            whisker(p - n * 0.002, d, rng.uniform(0.068, 0.105) * (1 - 0.10 * row),
+                    0.00038, rng.uniform(0.14, 0.26))
+    # delicate brow whiskers above the eyes
+    for k in range(4):
+        o = Vector((sx * (0.025 + 0.0055 * k), -0.6, 0.356 + 0.002 * k))
         p, n = surface_point(o, (0, 1, 0))
         if p is None:
             continue
-        whisker(p - n * 0.002, Vector((sx * 0.7, -0.6, 0.45)), rng.uniform(0.022, 0.032),
-                0.00032, 0.15)
+        whisker(p - n * 0.002, Vector((sx * 0.65, -0.55, 0.55)), rng.uniform(0.026, 0.040),
+                0.00028, 0.18)
     # cheek whiskers
     for k in range(2):
-        o = Vector((sx * 0.3, -0.24 + 0.006 * k, 0.315 + 0.006 * k))
+        o = Vector((sx * 0.3, -0.235 + 0.006 * k, 0.315 + 0.006 * k))
         p, n = surface_point(o, (-sx, 0, 0))
         if p is None:
             continue
-        whisker(p - n * 0.002, Vector((sx * 1.0, -0.1, 0.25)), rng.uniform(0.03, 0.04),
-                0.0003, 0.1)
+        whisker(p - n * 0.002, Vector((sx * 1.0, -0.1, 0.20)), rng.uniform(0.032, 0.044),
+                0.00026, 0.12)
 
 wm = bpy.data.meshes.new("Whiskers")
 bm.to_mesh(wm); bm.free()
@@ -223,42 +231,65 @@ for f in wm.polygons:
 wm.materials.append(wh_mat)
 print("face parts ok; whisker verts", len(wm.vertices))
 
-# ---------------- eyelids: spherical caps, modelled OPEN; bone lid.X rotates them closed ----------------
+# ---------------- blink / sleep eyelids: seamless coat-matched furry caps with soft lash arc ----------------
 for side in ("L", "R"):
     ob = bpy.data.objects.get(f"Lid_{side}")
     if ob:
         bpy.data.objects.remove(ob, do_unlink=True)
-lid_skin = mat("LidSkin", (0.16, 0.10, 0.07), 0.95)   # reads as the upper lid's shadow on the eye
-LID_OPEN_DEG = -140.0   # tucked behind the eyelid mask when open
+lid_skin = mat("LidSkin", (1, 1, 1), 0.96)
+_lnt = lid_skin.node_tree
+_lbsdf = next(n for n in _lnt.nodes if n.type == "BSDF_PRINCIPLED")
+_lvcn = next((n for n in _lnt.nodes if n.type == "VERTEX_COLOR"), None) or _lnt.nodes.new("ShaderNodeVertexColor")
+_lvcn.layer_name = "Coat"
+_lnt.links.new(_lvcn.outputs["Color"], _lbsdf.inputs["Base Color"])
+if "Specular IOR Level" in _lbsdf.inputs:
+    _lbsdf.inputs["Specular IOR Level"].default_value = 0.0
+
+LID_OPEN_DEG = -155.0
 for side in ("L", "R"):
     eye = bpy.data.objects[f"Eye_{side}"]
-    c = eye.matrix_world.translation.copy()
-    rot = eye.matrix_world.to_3x3().normalized()
+    mw = eye.matrix_world.copy()
+    c = mw.translation.copy()
+    rot = mw.to_3x3().normalized()
+    outward = 1.0 if (rot @ Vector((1, 0, 0))).x * (1 if side == "L" else -1) > 0 else -1.0
     bm = bmesh.new()
-    R = EYE_R * 1.03
-    na, nb = 24, 48
+    cl_lid = bm.verts.layers.float_color.new("Coat")
+    # sit flush over Lids with a gently flattened front dome so closed sleeping eyes blend seamlessly
+    # into the soft furry face (no spherical button bulge!)
+    R = MASK_R * 1.004
+    na, nb = 28, 56
     rows = []
     for i in range(na + 1):
-        alpha = math.radians(82) * i / na
+        alpha = math.radians(78) * i / na
         row = []
         for j in range(nb):
             beta = 2 * math.pi * j / nb
-            # cap centred on local -Y (the gaze)
-            # slightly flattened along the gaze (still clear of the eyeball at 1.04 R)
-            p = Vector((math.sin(alpha) * math.cos(beta), -math.cos(alpha) * 0.97, math.sin(alpha) * math.sin(beta))) * R
-            row.append(bm.verts.new(p))
+            p = Vector((math.sin(alpha) * math.cos(beta), -math.cos(alpha) * 0.90, math.sin(alpha) * math.sin(beta))) * R
+            v = bm.verts.new(p)
+            # sample exact surrounding face coat colour at the CLOSED world position
+            pw = mw @ p
+            col_c = coat_at(pw)
+            # crisp yet soft peaceful sleeping lash curve ("︶") across the lower-mid eyelid
+            xn = p.x / R
+            zn = p.z / R
+            arc_z = -0.18 + 0.17 * (xn * xn) + 0.05 * xn * outward
+            d_arc = abs(zn - arc_z)
+            in_span = smooth(0.86, 0.62, abs(xn)) * (1.0 if p.y < 0 else 0.0)
+            lash = (1.0 - smooth(0.030, 0.088, d_arc)) * in_span
+            rim_edge = smooth(na - 3.5, na - 0.5, i) * 0.50 if math.sin(beta) < 0.2 else 0.0
+            dark = max(lash, rim_edge)
+            # match surrounding fur brightness seamlessly
+            shade = 0.98 - 0.05 * smooth(0.1, -0.4, zn)
+            c_final = tuple(col_c[k] * shade * (1.0 - dark) + (0.045, 0.028, 0.022)[k] * dark for k in range(3))
+            v[cl_lid] = (*c_final, 1.0)
+            row.append(v)
         rows.append(row)
     for i in range(na):
         for j in range(nb):
-            f = bm.faces.new((rows[i][j], rows[i][(j + 1) % nb], rows[i + 1][(j + 1) % nb], rows[i + 1][j]))
-            a_mid = math.radians(82) * (i + 0.5) / na
-            b_mid = 2 * math.pi * (j + 0.5) / nb
-            # closed-eye seam: a downward-curving arc across the lower lid, plus the lid edge
-            seam = abs(a_mid - math.radians(28)) < math.radians(3.6) and math.sin(b_mid) < -0.3
-            f.material_index = 1 if (seam or i >= na - 2) else 0
-    # open: swing the cap up and back into the socket
+            bm.faces.new((rows[i][j], rows[i][(j + 1) % nb], rows[i + 1][(j + 1) % nb], rows[i + 1][j]))
     bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0),
                      matrix=Matrix.Rotation(math.radians(LID_OPEN_DEG), 3, 'X'))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me_ = bpy.data.meshes.new(f"Lid_{side}")
     bm.to_mesh(me_); bm.free()
     ob = bpy.data.objects.new(f"Lid_{side}", me_)
@@ -266,13 +297,14 @@ for side in ("L", "R"):
     for f in me_.polygons:
         f.use_smooth = True
     me_.materials.append(lid_skin)
-    me_.materials.append(lid_mat)
+    me_.color_attributes.active_color = me_.color_attributes["Coat"]
+    me_.color_attributes.render_color_index = me_.color_attributes.find("Coat")
     ob.matrix_world = Matrix.Translation(c) @ rot.to_4x4()
     ob["lid_axis"] = list(rot @ Vector((1, 0, 0)))
     ob["lid_open_deg"] = LID_OPEN_DEG
 
-# ---------------- mouth line: philtrum + the two lip curves (the cat "人" mouth) ----------------
-mouth_mat = mat("MouthLine", (0.26, 0.13, 0.12), 0.6)
+# ---------------- mouth line: delicate cute ":3" / "ω" cat smile ----------------
+mouth_mat = mat("MouthLine", (0.52, 0.28, 0.29), 0.55)
 bm = bmesh.new()
 
 def tube(points, r0, r1, sides=6):
@@ -295,18 +327,22 @@ def tube(points, r0, r1, sides=6):
             bm.faces.new((rings[i][k], rings[i][(k + 1) % sides],
                           rings[i + 1][(k + 1) % sides], rings[i + 1][k]))
 
-def on_face(x, z, inset=0.0004):
+def on_face(x, z, inset=-0.0024):
     p_, n_ = surface_point((x, -0.6, z), (0, 1, 0))
     return p_ - n_ * inset
 
-nose_bottom = nose.matrix_world.translation.z - 0.0055
-philtrum = [on_face(0, nose_bottom - 0.0075 * t) for t in (0.0, 0.33, 0.66, 1.0)]
-tube(philtrum, 0.00055, 0.0006)
-MOUTH_Z = nose_bottom - 0.0075
+nose_bottom = nose.matrix_world.translation.z - 0.0048
+philtrum = [on_face(0, nose_bottom - 0.0056 * t, inset=-0.0018) for t in (0.0, 0.33, 0.66, 1.0)]
+tube(philtrum, 0.00048, 0.00050)
+MOUTH_Z = nose_bottom - 0.0056
 for sx in (-1, 1):
-    pts = [on_face(sx * 0.0115 * t, MOUTH_Z - 0.0042 * math.sin(math.pi * min(t, 0.85) / 0.85 * 0.5) * (1.0 - 0.3 * t))
-           for t in [i / 8 for i in range(9)]]
-    tube(pts, 0.0006, 0.0003)
+    # soft natural closed cat lip line nestled subtly beneath the plush muzzle (not a hard cartoon wire)
+    pts = [on_face(
+        sx * 0.0120 * t,
+        MOUTH_Z - 0.0024 * math.sin(math.pi * min(t, 0.88)) * (1.0 - 0.25 * t) + 0.0005 * (t ** 2.0),
+        inset=-0.0016 * (1.0 - 0.75 * t)
+    ) for t in [i / 10 for i in range(11)]]
+    tube(pts, 0.00050, 0.00018)
 mm = bpy.data.meshes.new("Mouth")
 bm.to_mesh(mm); bm.free()
 mouth = bpy.data.objects.new("Mouth", mm)
@@ -316,17 +352,17 @@ for f in mm.polygons:
 mm.materials.append(mouth_mat)
 
 # ---------------- tongue: retracted behind the lips at rest, skinned to tongue_01/02 ----------------
-tongue_mat = mat("Tongue", (0.80, 0.33, 0.37), 0.32)
+tongue_mat = mat("Tongue", (0.84, 0.38, 0.42), 0.32)
 TONGUE_LEN = 0.032
 mouth_front = on_face(0, MOUTH_Z, inset=0.0)
-TONGUE_TIP_REST = mouth_front + Vector((0, 0.0045, -0.0015))       # just inside the lips
+TONGUE_TIP_REST = mouth_front + Vector((0, 0.0045, -0.0015))
 TONGUE_ROOT = TONGUE_TIP_REST + Vector((0, TONGUE_LEN, 0.004))
 bm = bmesh.new()
 dl = bm.verts.layers.deform.new()
 rows_, segs_ = 18, 14
 ring_list = []
 for i in range(rows_ + 1):
-    t = i / rows_                                     # 0 root -> 1 tip
+    t = i / rows_
     w = 0.0078 * (1 - 0.18 * t) * (1 - t ** 6) ** 0.5 + 0.0004
     th = 0.0022 * (1 - 0.4 * t) * (1 - t ** 6) ** 0.5 + 0.0003
     base = TONGUE_ROOT.lerp(TONGUE_TIP_REST, t)
@@ -335,7 +371,7 @@ for i in range(rows_ + 1):
         a = 2 * math.pi * k / segs_
         x = w * math.cos(a)
         z = th * math.sin(a)
-        if z > 0:                                     # medial groove on the upper surface
+        if z > 0:
             z -= 0.0011 * math.exp(-(x / (w * 0.35)) ** 2) * (1 - t) ** 0.3
         v = bm.verts.new(base + Vector((x, 0, z)))
         g1 = 1.0 - smooth(0.25, 0.6, t)
@@ -364,25 +400,33 @@ tm.materials.append(tongue_mat)
 tongue["root"] = list(TONGUE_ROOT)
 tongue["tip"] = list(TONGUE_TIP_REST)
 
-# ---------------- ear tufts: white wisps from inside the ear ----------------
-tuft_mat = mat("EarTuft", (0.90, 0.87, 0.82), 0.5)
+# ---------------- ear tufts: soft silky white wisps sweeping gently across the inner ear ----------------
+tuft_mat = mat("EarTuft", (0.91, 0.88, 0.84), 0.72)
 for side in ("L", "R"):
     ear = bpy.data.objects[f"Ear_{side}"]
     mw = ear.matrix_world
     rot3 = mw.to_3x3().normalized()
     bm = bmesh.new()
-    for k in range(22):
-        u = rng.uniform(-0.65, 0.65)
-        t = rng.uniform(0.04, 0.42)
-        # point on the cupped inner surface (matches ear_mesh in 02_mesh.py)
-        half = 0.025 * (1 - t ** 2.0) ** 0.55 * (1 - 0.55 * t)
-        local = Vector((u * half, 0.011 * (1 - u * u) * (1 - t) ** 0.6 - 0.006 * t * t - 0.0005, 0.056 * t))
-        d_local = Vector((u * 0.5 + rng.uniform(-0.2, 0.2), -0.55 - rng.uniform(0, 0.3), 1.0))
-        whisker(mw @ local, rot3 @ d_local, rng.uniform(0.018, 0.034), 0.00032,
-                rng.uniform(0.15, 0.35), sides=4, segs=6)
+    # delicate curved wisps rooted along the inner-front ear base, sweeping SIDEWAYS across the
+    # ear cavity (never poking straight up above the ear rim like spikes!)
+    sx_sweep = -1.0 if side == "L" else 1.0
+    for k in range(42):
+        # concentrate along the inner margin & lower half of the ear cup
+        u = rng.uniform(-0.85, 0.45) if side == "L" else rng.uniform(-0.45, 0.85)
+        t = rng.uniform(0.05, 0.52)
+        half = 0.032 * (1 - t ** 2.2) ** 0.56 * (1 - 0.36 * t)
+        local = Vector((u * half, 0.015 * (1 - u * u) * (1 - t) ** 0.55 - 0.0055 * t * t - 0.0012, 0.066 * t))
+        # sweep gently sideways & forward across the pink ear opening (stays below the ear tip)
+        d_local = Vector((sx_sweep * 1.15 + rng.uniform(-0.22, 0.22),
+                          -0.68 - rng.uniform(0, 0.25),
+                          0.26 + rng.uniform(-0.14, 0.18)))
+        whisker(mw @ local, rot3 @ d_local, rng.uniform(0.016, 0.027),
+                rng.uniform(0.00055, 0.00090), rng.uniform(0.14, 0.28), sides=4, segs=6)
     em_ = bpy.data.meshes.new(f"EarTuft_{side}")
     bm.to_mesh(em_); bm.free()
     tob = bpy.data.objects.new(f"EarTuft_{side}", em_)
     scene.collection.objects.link(tob)
+    for f in em_.polygons:
+        f.use_smooth = True
     em_.materials.append(tuft_mat)
 print("mouth, tongue, ear tufts ok")
