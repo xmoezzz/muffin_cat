@@ -12,7 +12,7 @@ TEX = os.path.join(ROOT, "blender", "textures")
 os.makedirs(TEX, exist_ok=True)
 
 N_SHELLS = 28
-TILE_M = 0.042            # world size of one strand-texture tile
+TILE_M = 0.048            # world size of one strand-texture tile (softer macro longhair clumps)
 TEX_SIZE = 1024
 
 body = bpy.data.objects["FurProxy"]
@@ -24,22 +24,22 @@ def make_strands(path, size=TEX_SIZE, seed=3):
     alpha = np.zeros((size, size), np.float32)
     tint = np.ones((size, size), np.float32)
     px_per_m = size / TILE_M
-    n_clumps = 240
+    n_clumps = 180
     cx = rng.uniform(0, size, n_clumps)
     cy = rng.uniform(0, size, n_clumps)
     clen = rng.uniform(0.62, 1.0, n_clumps) ** 0.65
     ctint = rng.uniform(0.91, 1.04, n_clumps)
     strands = 8500
     which = rng.integers(0, n_clumps, strands)
-    spread = 0.0022 * px_per_m
+    spread = 0.0028 * px_per_m
     sx = (cx[which] + rng.normal(0, spread, strands)) % size
     sy = (cy[which] + rng.normal(0, spread, strands)) % size
     sh = np.clip(clen[which] * rng.uniform(0.84, 1.0, strands), 0.25, 1.0)
     # dense downy undercoat fills the base cleanly
     under = rng.random(strands) < 0.36
-    sh[under] *= rng.uniform(0.32, 0.58, under.sum())
+    sh[under] *= rng.uniform(0.34, 0.60, under.sum())
     # slightly plumper soft strands eliminate harsh stipple static on silhouettes
-    rad_px = rng.uniform(0.00080, 0.00135, strands) * px_per_m
+    rad_px = rng.uniform(0.00090, 0.00150, strands) * px_per_m
     R = int(np.ceil(rad_px.max())) + 1
     oy, ox = np.mgrid[-R:R + 1, -R:R + 1]
     for i in range(strands):
@@ -108,9 +108,10 @@ nz = laplace(rng.normal(0, 1, N), 7, keep=0.2)
 nz = nz / max(float(np.abs(nz).max()), 1e-6)
 L = L * (1 + 0.12 * nz)
 
-# Preserve full length for flowing hair cards; shells stay slightly more compact so silhouette is lush
+# Preserve full longhair lengths for layered hair cards; smoothly cap shell depth so 28 shells
+# stay velvety & seamless with zero onion-ring stepping while hair cards drape freely outside
 L_full = L.copy()
-L = L * (1 - 0.22 * smooth(0.026, 0.055, L))
+L = np.minimum(L_full, 0.028 + 0.36 * np.maximum(L_full - 0.028, 0.0))
 
 head = smooth(-0.13, -0.17, Y) * smooth(0.262, 0.292, Z)
 tail = smooth(0.195, 0.245, Y) * smooth(0.12, 0.16, Z)
@@ -141,13 +142,13 @@ d = d * (1 - tail[:, None]) + d_tail * tail[:, None]
 d = unit(laplace(unit(d + rng.normal(0, 0.18, (N, 3))), 3, keep=0.4))
 comb = unit(d - no * np.sum(d * no, 1, keepdims=True))
 
-# velvety loft: slightly less radial sprawl so shells stack seamlessly with zero stepping
-stand = np.full(N, 0.78)
-stand = stand * (1 - tail) + 0.88 * tail
-stand = stand * (1 - ruff) + 0.84 * ruff
-stand = stand * (1 - head) + 0.72 * head
+# flowing longhair loft: stronger directional comb & gravity drape rather than stiff radial fuzz
+stand = np.full(N, 0.68)
+stand = stand * (1 - tail) + 0.76 * tail
+stand = stand * (1 - ruff) + 0.74 * ruff
+stand = stand * (1 - head) + 0.66 * head
 lie = np.sqrt(np.clip(1 - stand ** 2, 0.0, 1.0))
-droop = 0.16 * smooth(0.02, 0.055, L) * (1 - tail * 0.65)
+droop = 0.26 * smooth(0.018, 0.052, L) * (1 - tail * 0.45)
 
 # ---------------------------------------------------------------- materials
 def fur_material(i, h):
@@ -283,6 +284,7 @@ for side in ("L", "R"):
     eco = np.empty(n_ * 3, np.float32); em.vertices.foreach_get("co", eco); eco = eco.reshape(n_, 3)
     eno = np.empty(n_ * 3, np.float32); em.vertices.foreach_get("normal", eno); eno = eno.reshape(n_, 3)
     eL = np.empty(n_, np.float32); em.attributes["fur_len"].data.foreach_get("value", eL)
+    eL = eL * 1.45  # fluffier longhair ear backs & soft rim fur
     ecol = np.empty(n_ * 4, np.float32); em.color_attributes["Coat"].data.foreach_get("color", ecol)
     ecol = ecol.reshape(n_, 4)[:, :3]
     tip_dir = np.tile(np.array((0, 0, 1.0)), (n_, 1))

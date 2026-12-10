@@ -400,28 +400,26 @@ tm.materials.append(tongue_mat)
 tongue["root"] = list(TONGUE_ROOT)
 tongue["tip"] = list(TONGUE_TIP_REST)
 
-# ---------------- ear tufts: soft silky white wisps sweeping gently across the inner ear ----------------
-tuft_mat = mat("EarTuft", (0.91, 0.88, 0.84), 0.72)
+# ---------------- ear tufts: lush silky snow-white longhair ear furnishings ("耳毛") ----------------
+tuft_mat = mat("EarTuft", (0.96, 0.94, 0.91), 0.78)
 for side in ("L", "R"):
     ear = bpy.data.objects[f"Ear_{side}"]
     mw = ear.matrix_world
     rot3 = mw.to_3x3().normalized()
     bm = bmesh.new()
-    # delicate curved wisps rooted along the inner-front ear base, sweeping SIDEWAYS across the
-    # ear cavity (never poking straight up above the ear rim like spikes!)
+    # lush curved silky white plumes rooted along the inner-lower ear margin, fanning gracefully
+    # outward & sideways across the ear cavity (characteristic British Longhair ear furnishings)
     sx_sweep = -1.0 if side == "L" else 1.0
-    for k in range(42):
-        # concentrate along the inner margin & lower half of the ear cup
-        u = rng.uniform(-0.85, 0.45) if side == "L" else rng.uniform(-0.45, 0.85)
-        t = rng.uniform(0.05, 0.52)
+    for k in range(96):
+        u = rng.uniform(-0.92, 0.30) if side == "L" else rng.uniform(-0.30, 0.92)
+        t = rng.uniform(0.03, 0.46)
         half = 0.032 * (1 - t ** 2.2) ** 0.56 * (1 - 0.36 * t)
         local = Vector((u * half, 0.015 * (1 - u * u) * (1 - t) ** 0.55 - 0.0055 * t * t - 0.0012, 0.066 * t))
-        # sweep gently sideways & forward across the pink ear opening (stays below the ear tip)
-        d_local = Vector((sx_sweep * 1.15 + rng.uniform(-0.22, 0.22),
-                          -0.68 - rng.uniform(0, 0.25),
-                          0.26 + rng.uniform(-0.14, 0.18)))
-        whisker(mw @ local, rot3 @ d_local, rng.uniform(0.016, 0.027),
-                rng.uniform(0.00055, 0.00090), rng.uniform(0.14, 0.28), sides=4, segs=6)
+        d_local = Vector((sx_sweep * 1.30 + rng.uniform(-0.24, 0.24),
+                          -0.62 - rng.uniform(0, 0.28),
+                          0.06 + rng.uniform(-0.14, 0.12)))
+        whisker(mw @ local, rot3 @ d_local, rng.uniform(0.020, 0.034) * (1.0 - 0.28 * t),
+                rng.uniform(0.00046, 0.00080), rng.uniform(0.16, 0.30), sides=4, segs=6)
     em_ = bpy.data.meshes.new(f"EarTuft_{side}")
     bm.to_mesh(em_); bm.free()
     tob = bpy.data.objects.new(f"EarTuft_{side}", em_)

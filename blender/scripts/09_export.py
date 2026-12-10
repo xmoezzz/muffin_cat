@@ -63,11 +63,11 @@ for m in gltf.get("materials", []):
         pbr["roughnessFactor"] = 0.6
     elif name == "HairCard":
         m["alphaMode"] = "MASK"
-        m["alphaCutoff"] = 0.32
+        m["alphaCutoff"] = 0.28
         m["doubleSided"] = True
         pbr = m.setdefault("pbrMetallicRoughness", {})
         pbr["metallicFactor"] = 0.0
-        pbr["roughnessFactor"] = 0.65
+        pbr["roughnessFactor"] = 0.66
     elif name == "Cornea":
         m["alphaMode"] = "BLEND"
         pbr = m.setdefault("pbrMetallicRoughness", {})

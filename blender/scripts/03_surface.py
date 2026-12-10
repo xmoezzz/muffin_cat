@@ -122,27 +122,30 @@ def coat(me):
     nose = np.clip(blob(NOSE, 0.0068) * 1.6, 0, 1) * (Y < -0.272)
     col = col * (1 - nose[:, None]) + PINK * nose[:, None]
 
-    # ---- fur length (m): lush British Longhair ruff & plume tail, smooth transitions ----
-    L = np.full(N, 0.033)                                           # plush silky body coat
-    L = np.where(up < -0.22, 0.044, L)                              # fluffy belly skirt
-    # big flowing chest ruff / mane framing face and upper chest
-    ruff = smooth(-0.02, -0.125, Y) * smooth(0.13, 0.23, Z) * smooth(0.315, 0.255, Z)
-    L = L * (1 - ruff) + 0.056 * ruff
-    britches = smooth(0.10, 0.17, Y) * smooth(0.055, 0.11, Z) * (1 - tail)
-    L = L * (1 - britches) + 0.048 * britches                       # fluffy hind trousers
-    # lush squirrel-plume tail: full fluffy middle tapering gracefully to a soft rounded tip
-    tail_tip = smooth(0.35, 0.47, Y)
-    L = L * (1 - tail) + (0.062 * (1 - 0.52 * tail_tip)) * tail
-    L = L * (1 - head) + head * 0.016                               # velvety compact feline head
-    # lush wide feathery cheek ruffs ("发腮长毛") + ear-side fluff creating the airy British Longhair halo
-    cheek = head * blob(HEAD + (0, -0.012, -0.016), 0.098) * smooth(0.036, 0.062, AX)
-    L = np.maximum(L, 0.044 * cheek)
+    # ---- fur length (m): balanced British Longhair coat (fluffy mane, cheek halo, feathered legs, plume tail) ----
+    L = np.full(N, 0.046)                                           # lush flowing long body coat
+    belly_skirt = smooth(0.05, -0.38, up) * (1 - head) * (1 - tail)
+    L = L * (1 - belly_skirt) + 0.058 * belly_skirt                 # soft draping belly skirt
+    # tiered snowy-white chest ruff / mane ("大围脖") framing throat & chest without hiding paws
+    ruff = smooth(0.01, -0.125, Y) * smooth(0.12, 0.22, Z) * smooth(0.305, 0.245, Z)
+    L = L * (1 - ruff) + 0.068 * ruff
+    britches = smooth(0.08, 0.17, Y) * smooth(0.055, 0.12, Z) * (1 - tail)
+    L = L * (1 - britches) + 0.058 * britches                       # fluffy hind trousers ("毛裤")
+    # luxurious squirrel-plume tail ("大长毛尾")
+    tail_tip = smooth(0.36, 0.48, Y)
+    L = L * (1 - tail) + (0.080 * (1 - 0.34 * tail_tip)) * tail
+    L = L * (1 - head) + head * 0.021                               # plush velvety-long head base
+    # airy feathery cheek ruffs ("发腮长毛") + ear-side fluff breaking up the head silhouette
+    cheek = head * blob(HEAD + (0, -0.008, -0.014), 0.108) * smooth(0.042, 0.064, AX)
+    L = np.maximum(L, 0.060 * cheek)
     crown = head * smooth(0.352, 0.392, Z) * (1 - face_front * 0.65)
-    L = np.maximum(L, 0.025 * crown)                                # soft plush crown fur
-    L = L * (1 - face_front * 0.58)                                 # neat velvety face center
-    # smooth leg transition (no sharp horizontal skirt shelf!)
-    L = L * (1 - legs * 0.46)
-    L = L * (1 - paw * 0.65)
+    L = np.maximum(L, 0.030 * crown)                                # soft plush crown fur
+    L = L * (1 - face_front * 0.58)                                 # keep face center neat & expressive
+    # fluffy feathered legs (longhair feathering behind front legs while keeping cute paws clear)
+    L = L * (1 - legs * 0.40)
+    front_feather = smooth(-0.01, -0.10, Y) * smooth(0.05, 0.14, Z) * smooth(-0.05, 0.55, no[:, 1]) * (1 - head)
+    L = np.maximum(L, 0.046 * front_feather)
+    L = L * (1 - paw * 0.62)
 
     # tight eye clearance so plush fur overlaps directly onto the crisp dark eyeliner
     eyes = smooth(1.02, 0.84, alm) * (Y < -0.236)
