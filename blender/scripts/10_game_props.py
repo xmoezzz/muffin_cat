@@ -160,11 +160,53 @@ def process(mid):
                                   export_texture_dir="textures", export_yup=True, export_apply=True,
                                   export_animations=False, export_image_format='AUTO')
         size = hi - lo
-        # trunk radius for collision: footprint of the lowest 15% of the mesh
-        low = [p for p in pts if p.z < lo.z + max(size.z * 0.15, 0.05)]
-        foot = max((math.hypot(p.x - base.x, p.y - base.y) for p in low), default=0.2)
-        results.append({"file": f"polyhaven/props/{name}.gltf", "asset": mid, "size": [size.x, size.z, size.y],
-                        "foot": min(foot, max(size.x, size.y) / 2), "tris": tri_count(ob)})
+        # Compute accurate ground-level collision footprint in glTF Y-up space (x, z_up -> y, -y_blender -> z)
+        BOX_ASSETS = {"painted_wooden_bench", "planter_box_02", "wooden_crate_01", "wooden_crate_02",
+                      "dead_tree_trunk", "rock_moss_set_01", "rock_moss_set_02", "boulder_01"}
+        INSET_ROCKS = {"rock_moss_set_01", "rock_moss_set_02", "boulder_01"}
+        # shifted verts in glTF Y-up: gx = p.x - base.x, gy = p.z - lo.z, gz = -(p.y - base.y)
+        gpts = [(p.x - base.x, p.z - lo.z, -(p.y - base.y)) for p in pts]
+        if mid in ("fir_tree_01", "island_tree_02"):
+            y0, y1 = (0.20, 0.70) if size.z > 5.0 else (0.05, 0.55)
+            sl = [q for q in gpts if y0 <= q[1] <= y1] or gpts
+        else:
+            sl = [q for q in gpts if q[1] <= 0.65] or gpts
+        xs = [q[0] for q in sl]; zs = [q[2] for q in sl]
+        cx, cz = (min(xs) + max(xs)) * 0.5, (min(zs) + max(zs)) * 0.5
+        lx, lz = max(xs) - min(xs), max(zs) - min(zs)
+        rs = sorted(math.hypot(q[0] - cx, q[2] - cz) for q in sl)
+        if mid == "fir_tree_01":
+            shaft = [q for q in gpts if 0.35 <= q[1] <= 0.95]
+            if shaft:
+                cx = (min(q[0] for q in shaft) + max(q[0] for q in shaft)) * 0.5
+                cz = (min(q[2] for q in shaft) + max(q[2] for q in shaft)) * 0.5
+                rs2 = sorted(math.hypot(q[0] - cx, q[2] - cz) for q in sl)
+                foot = min(rs2[int(len(rs2) * 0.85)], 0.48)
+            else:
+                foot = rs[int(len(rs) * 0.92)]
+        elif mid == "island_tree_02":
+            foot = rs[int(len(rs) * 0.92)]
+        elif mid == "tree_stump_01":
+            st = [q for q in gpts if 0.12 <= q[1] <= 0.60] or sl
+            cx = (min(q[0] for q in st) + max(q[0] for q in st)) * 0.5
+            cz = (min(q[2] for q in st) + max(q[2] for q in st)) * 0.5
+            lx = max(q[0] for q in st) - min(q[0] for q in st)
+            lz = max(q[2] for q in st) - min(q[2] for q in st)
+            rs2 = sorted(math.hypot(q[0] - cx, q[2] - cz) for q in st)
+            foot = rs2[int(len(rs2) * 0.90)]
+        else:
+            foot = rs[int(len(rs) * 0.98)]
+        box_scale = 0.86 if mid in INSET_ROCKS else 1.0
+        results.append({
+            "file": f"polyhaven/props/{name}.gltf",
+            "asset": mid,
+            "size": [size.x, size.z, size.y],
+            "foot": round(float(foot), 4),
+            "foot_offset": [round(float(cx), 4), round(float(cz), 4)],
+            "foot_box": [round(float(lx * box_scale), 4), round(float(lz * box_scale), 4)],
+            "shape": "box" if mid in BOX_ASSETS else "circle",
+            "tris": tri_count(ob),
+        })
         bpy.data.objects.remove(ob, do_unlink=True)
     return results
 

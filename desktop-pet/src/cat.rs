@@ -345,14 +345,18 @@ fn on_cat_ready(
         if let Ok((name, mat)) = hair.get(e) {
             if let Some(mut m) = materials.get_mut(&mat.0) {
                 match name.0.as_str() {
-                    "HairCard" => m.alpha_mode = AlphaMode::AlphaToCoverage,
+                    "HairCard" => {
+                        m.alpha_mode = AlphaMode::AlphaToCoverage;
+                        m.reflectance = 0.15;
+                        m.perceptual_roughness = 0.72;
+                    }
                     // the cornea only adds reflections (window catch-light, lantern glints) on
                     // top of the iris; blending it would scale those reflections to nothing
                     "Cornea" => {
                         m.alpha_mode = AlphaMode::Add;
                         m.base_color = Color::BLACK;
-                        m.perceptual_roughness = 0.04;
-                        m.reflectance = 0.35; // ~2-4% like a real cornea: only bright things register
+                        m.perceptual_roughness = 0.03;
+                        m.reflectance = 0.45; // crisp wet catch-light on the big round eyes
                         m.metallic = 0.0;
                     }
                     // the eyeball under the cornea: matte, no reflection of its own (the cornea
@@ -362,12 +366,22 @@ fn on_cat_ready(
                         m.reflectance = 0.0;
                         m.perceptual_roughness = 1.0;
                     }
+                    // eyelid rim and blink caps stay soft and matte so they blend into fur
+                    "Eyelid" | "LidSkin" | "LidSeam" => {
+                        m.reflectance = 0.0;
+                        m.perceptual_roughness = 0.96;
+                    }
                     // a pupil is a hole: pure black, no reflections or lighting
                     "Pupil" => {
                         m.unlit = true;
                         m.base_color = Color::BLACK;
                     }
-                    _ => {}
+                    _ => {
+                        if name.0.starts_with("Fur_") {
+                            m.reflectance = 0.15;
+                            m.perceptual_roughness = 0.74;
+                        }
+                    }
                 }
             }
         }
@@ -439,20 +453,20 @@ fn pupils(
 ) {
     let t = time.elapsed_secs();
     let target = if *mode.get() == crate::game::Mode::Game {
-        0.95
+        0.96
     } else {
         match pet.state {
-            PetState::Petted => 0.5,
-            PetState::Sleep => 0.6,
-            PetState::Dragged | PetState::Falling => 0.9, // startled
-            _ if cursor.over_cat => 0.75,                // curious about the pointer
-            _ => 0.22 + 0.06 * (t * 0.37).sin(),
+            PetState::Petted => 0.65,
+            PetState::Sleep => 0.72,
+            PetState::Dragged | PetState::Falling => 0.94, // startled
+            _ if cursor.over_cat => 0.90,                  // curious about the pointer
+            _ => 0.80 + 0.05 * (t * 0.37).sin(),           // lush round soulful indoor pupils
         }
     };
     *open += (target - *open) * (1.0 - (-3.0 * time.delta_secs()).exp());
     let o = open.clamp(0.0, 1.0);
-    // disc local X = horizontal, local Y (glTF) = vertical
-    let scale = Vec3::new(0.16 + 0.84 * o, 1.75 - 0.75 * o, 1.0);
+    // disc local X = horizontal, local Y (glTF) = vertical: stays plump & expressive, never clips lids
+    let scale = Vec3::new(0.45 + 0.55 * o, 1.10 - 0.10 * o, 1.0);
     for mut tf in &mut q {
         tf.scale = scale;
     }

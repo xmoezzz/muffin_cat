@@ -1,21 +1,21 @@
 # Muffin - step 6: long-hair shell fur.
-# Builds a tileable strand texture and N skinned shell layers offset along normal + comb +
-# gravity. Each layer gets its own material with a rising alpha-clip threshold, so the result
-# renders in Blender and in any glTF viewer (alphaMode MASK) with no custom shaders.
+# Builds a soft plush tileable strand texture and N skinned shell layers offset along
+# normal + comb + gravity. Smooth normal preservation and soft tapered clumps prevent
+# stipple noise at the silhouette in both Blender and Bevy.
 import bpy, bmesh, math, os
 import numpy as np
 from mathutils import Vector
 
 scene = bpy.context.scene
-ROOT = "/Users/xmoe/Documents/muffin"
+ROOT = os.environ.get("MUFFIN_ROOT") or (os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) if "__file__" in globals() else os.getcwd())
 TEX = os.path.join(ROOT, "blender", "textures")
 os.makedirs(TEX, exist_ok=True)
 
-N_SHELLS = 24
-TILE_M = 0.045            # world size of one strand-texture tile
+N_SHELLS = 28
+TILE_M = 0.048            # world size of one strand-texture tile (softer macro longhair clumps)
 TEX_SIZE = 1024
 
-body = bpy.data.objects["FurProxy"]       # low-poly twin of the skin; shells grow from it
+body = bpy.data.objects["FurProxy"]
 rig = bpy.data.objects["MuffinRig"]
 
 # ---------------------------------------------------------------- strand texture
@@ -24,33 +24,34 @@ def make_strands(path, size=TEX_SIZE, seed=3):
     alpha = np.zeros((size, size), np.float32)
     tint = np.ones((size, size), np.float32)
     px_per_m = size / TILE_M
-    n_clumps = 300
+    n_clumps = 180
     cx = rng.uniform(0, size, n_clumps)
     cy = rng.uniform(0, size, n_clumps)
-    clen = rng.uniform(0.55, 1.0, n_clumps) ** 0.7
-    ctint = rng.uniform(0.86, 1.04, n_clumps)
-    strands = 7000
+    clen = rng.uniform(0.62, 1.0, n_clumps) ** 0.65
+    ctint = rng.uniform(0.91, 1.04, n_clumps)
+    strands = 8500
     which = rng.integers(0, n_clumps, strands)
-    spread = 0.0021 * px_per_m
+    spread = 0.0028 * px_per_m
     sx = (cx[which] + rng.normal(0, spread, strands)) % size
     sy = (cy[which] + rng.normal(0, spread, strands)) % size
-    sh = np.clip(clen[which] * rng.uniform(0.82, 1.0, strands), 0.2, 1.0)
-    # a few short downy undercoat hairs fill the base
-    under = rng.random(strands) < 0.35
-    sh[under] *= rng.uniform(0.25, 0.5, under.sum())
-    rad_px = rng.uniform(0.0006, 0.0010, strands) * px_per_m
+    sh = np.clip(clen[which] * rng.uniform(0.84, 1.0, strands), 0.25, 1.0)
+    # dense downy undercoat fills the base cleanly
+    under = rng.random(strands) < 0.36
+    sh[under] *= rng.uniform(0.34, 0.60, under.sum())
+    # slightly plumper soft strands eliminate harsh stipple static on silhouettes
+    rad_px = rng.uniform(0.00090, 0.00150, strands) * px_per_m
     R = int(np.ceil(rad_px.max())) + 1
     oy, ox = np.mgrid[-R:R + 1, -R:R + 1]
     for i in range(strands):
         x0, y0 = int(sx[i]), int(sy[i])
         d = np.sqrt((ox + x0 - sx[i]) ** 2 + (oy + y0 - sy[i]) ** 2) / rad_px[i]
-        prof = sh[i] * np.clip(1 - d, 0, 1) ** 0.6       # tapered cone
+        prof = sh[i] * np.clip(1 - d, 0, 1) ** 0.55
         ys = (oy + y0) % size
         xs = (ox + x0) % size
         cur = alpha[ys, xs]
         m = prof > cur
         alpha[ys[m], xs[m]] = prof[m]
-        tint[ys[m], xs[m]] = ctint[which[i]] * (1.0 if not under[i] else 0.92)
+        tint[ys[m], xs[m]] = ctint[which[i]] * (1.0 if not under[i] else 0.94)
     rgba = np.stack([tint, tint, tint, alpha], axis=-1)
     rgba[..., :3] = np.clip(rgba[..., :3], 0, 1)
     img = bpy.data.images.get("fur_strands") or bpy.data.images.new("fur_strands", size, size, alpha=True)
@@ -84,7 +85,6 @@ def smooth(e0, e1, x):
 def unit(v):
     return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
 
-# ---- smooth noisy decimated normals (and the length map) over mesh adjacency ----
 edges = np.empty(len(me.edges) * 2, np.int32); me.edges.foreach_get("vertices", edges)
 edges = edges.reshape(-1, 2)
 deg = np.bincount(edges.ravel(), minlength=N).astype(np.float32)
@@ -99,40 +99,39 @@ def laplace(a, iters, keep=0.0):
         a = keep * a + (1 - keep) * nb
     return a
 
-no = laplace(no, 8, keep=0.3)
+no = laplace(no, 10, keep=0.25)
 no = no / np.maximum(np.linalg.norm(no, axis=1, keepdims=True), 1e-9)
-L = laplace(L, 3, keep=0.5)
+L = laplace(L, 4, keep=0.45)
 
 rng = np.random.default_rng(11)
-# low-frequency length noise so the coat isn't uniform
-# (smoothed random field: a sinusoid here showed up as stripes along the tail)
-nz = laplace(rng.normal(0, 1, N), 6, keep=0.2)
+nz = laplace(rng.normal(0, 1, N), 7, keep=0.2)
 nz = nz / max(float(np.abs(nz).max()), 1e-6)
-L = L * (1 + 0.16 * nz)
-# long-hair regions: shells are the undercoat, the hair cards (06b) form the flowing outer coat
+L = L * (1 + 0.12 * nz)
+
+# Preserve full longhair lengths for layered hair cards; smoothly cap shell depth so 28 shells
+# stay velvety & seamless with zero onion-ring stepping while hair cards drape freely outside
 L_full = L.copy()
-L = L * (1 - 0.28 * smooth(0.028, 0.06, L))
+L = np.minimum(L_full, 0.028 + 0.36 * np.maximum(L_full - 0.028, 0.0))
 
-head = smooth(-0.13, -0.17, Y) * smooth(0.27, 0.30, Z)
-tail = smooth(0.20, 0.25, Y) * smooth(0.12, 0.16, Z)
-legs = 1 - smooth(0.07, 0.13, Z)
-belly = smooth(-0.1, -0.5, no[:, 2]) * (1 - head) * (1 - tail)
-ruff = smooth(-0.06, -0.14, Y) * smooth(0.17, 0.24, Z) * (1 - head)
+head = smooth(-0.13, -0.17, Y) * smooth(0.262, 0.292, Z)
+tail = smooth(0.195, 0.245, Y) * smooth(0.12, 0.16, Z)
+legs = 1 - smooth(0.075, 0.135, Z)
+belly = smooth(-0.08, -0.45, no[:, 2]) * (1 - head) * (1 - tail)
+ruff = smooth(-0.04, -0.13, Y) * smooth(0.15, 0.24, Z) * (1 - head * 0.8)
 
-d_body = np.tile(np.array((0, 1.0, -0.55)), (N, 1))
-# face groom: fur radiates from the nose, up the bridge and back over the skull; around each
-# eye it flows outward from the eye (as on real cats), sweeping back over the cheeks
-nose = np.array((0, -0.29, 0.31))
-d_head = unit(co - nose) + np.array((0, 0.5, 0.0))
-for ex in (0.026, -0.026):
-    rel = co - np.array((ex, -0.255, 0.3455))
-    w_eye = np.exp(-(np.linalg.norm(rel, axis=1) / 0.03) ** 2)[:, None]
+d_body = np.tile(np.array((0, 1.0, -0.50)), (N, 1))
+# face groom radiates gently from nose and around the wider-set eyes across plush cheeks
+nose = np.array((0, -0.289, 0.312))
+d_head = unit(co - nose) + np.array((0, 0.48, 0.0))
+for ex in (0.0310, -0.0310):
+    rel = co - np.array((ex, -0.2525, 0.3385))
+    w_eye = np.exp(-(np.linalg.norm(rel, axis=1) / 0.028) ** 2)[:, None]
     d_head = d_head * (1 - w_eye) + (unit(rel) + np.array((0, 0.35, 0.0))) * w_eye
-d_cheek = np.stack([np.sign(X) * 1.0, np.full(N, 0.4), np.full(N, -0.5)], 1)
-d_down = np.tile(np.array((0, 0.15, -1.0)), (N, 1))
-d_tail = np.tile(np.array((0, 1.0, -0.15)), (N, 1))
+d_cheek = np.stack([np.sign(X) * 1.0, np.full(N, 0.45), np.full(N, -0.35)], 1)
+d_down = np.tile(np.array((0, 0.18, -1.0)), (N, 1))
+d_tail = np.tile(np.array((0, 1.0, -0.10)), (N, 1))
 
-cheek = head * smooth(0.04, 0.07, AX) * smooth(0.345, 0.30, Z)
+cheek = head * smooth(0.038, 0.068, AX) * smooth(0.345, 0.295, Z)
 d = d_body
 d = d * (1 - ruff[:, None]) + d_down * ruff[:, None]
 d = d * (1 - belly[:, None]) + d_down * belly[:, None]
@@ -140,16 +139,16 @@ d = d * (1 - legs[:, None]) + d_down * legs[:, None]
 d = d * (1 - head[:, None]) + d_head * head[:, None]
 d = d * (1 - cheek[:, None]) + d_cheek * cheek[:, None]
 d = d * (1 - tail[:, None]) + d_tail * tail[:, None]
-d = unit(laplace(unit(d + rng.normal(0, 0.25, (N, 3))), 2, keep=0.4))
-comb = unit(d - no * np.sum(d * no, 1, keepdims=True))      # tangent
+d = unit(laplace(unit(d + rng.normal(0, 0.18, (N, 3))), 3, keep=0.4))
+comb = unit(d - no * np.sum(d * no, 1, keepdims=True))
 
-# how far the hair stands off the skin vs lies along it
-stand = np.full(N, 0.86)
-stand = stand * (1 - tail) + 0.93 * tail          # plume: lofted
-stand = stand * (1 - ruff) + 0.90 * ruff          # mane stands out
-stand = stand * (1 - head) + 0.82 * head
-lie = np.sqrt(1 - stand ** 2)
-droop = 0.22 * smooth(0.02, 0.06, L) * (1 - tail * 0.6)
+# flowing longhair loft: stronger directional comb & gravity drape rather than stiff radial fuzz
+stand = np.full(N, 0.68)
+stand = stand * (1 - tail) + 0.76 * tail
+stand = stand * (1 - ruff) + 0.74 * ruff
+stand = stand * (1 - head) + 0.66 * head
+lie = np.sqrt(np.clip(1 - stand ** 2, 0.0, 1.0))
+droop = 0.26 * smooth(0.018, 0.052, L) * (1 - tail * 0.45)
 
 # ---------------------------------------------------------------- materials
 def fur_material(i, h):
@@ -168,7 +167,6 @@ def fur_material(i, h):
     nt.links.new(vc.outputs["Color"], mul.inputs[6])
     nt.links.new(tex.outputs["Color"], mul.inputs[7])
     nt.links.new(mul.outputs[2], bsdf.inputs["Base Color"])
-    # alpha clip: 1 - (alpha < cutoff)  (the glTF exporter recognises this as MASK)
     lt = nt.nodes.new("ShaderNodeMath"); lt.operation = 'LESS_THAN'
     lt.inputs[1].default_value = h
     inv = nt.nodes.new("ShaderNodeMath"); inv.operation = 'SUBTRACT'
@@ -176,8 +174,8 @@ def fur_material(i, h):
     nt.links.new(tex.outputs["Alpha"], lt.inputs[0])
     nt.links.new(lt.outputs[0], inv.inputs[1])
     nt.links.new(inv.outputs[0], bsdf.inputs["Alpha"])
-    bsdf.inputs["Roughness"].default_value = 0.55
-    for nm, v in (("Sheen Weight", 0.6), ("Sheen Roughness", 0.4), ("Specular IOR Level", 0.35)):
+    bsdf.inputs["Roughness"].default_value = 0.68
+    for nm, v in (("Sheen Weight", 0.75), ("Sheen Roughness", 0.45), ("Specular IOR Level", 0.25)):
         if nm in bsdf.inputs:
             bsdf.inputs[nm].default_value = v
     for attr, val in (("blend_method", 'CLIP'), ("surface_render_method", 'DITHERED')):
@@ -216,7 +214,7 @@ def grow(src, me, co, no, L, col, comb, stand, lie, droop, out_name, parent_bone
     uv = uv.reshape(-1, 2)
     scale = uv_scale_of(me, uv)
     poly_v = [tuple(p.vertices) for p in me.polygons]
-    keep = [i for i, pv in enumerate(poly_v) if max(L[list(pv)]) > 0.0025]
+    keep = [i for i, pv in enumerate(poly_v) if max(L[list(pv)]) > 0.0020]
     used = sorted({vi for fi in keep for vi in poly_v[fi]})
     loop_uv = [[uv[li] for li in p.loop_indices] for p in me.polygons]
     weights = [[(g.group, g.weight) for g in v.groups] for v in me.vertices]
@@ -225,13 +223,15 @@ def grow(src, me, co, no, L, col, comb, stand, lie, droop, out_name, parent_bone
     cl = bm.verts.layers.float_color.new("Coat")
     dl = bm.verts.layers.deform.new()
     down = np.array((0, 0, -1.0))
-    if parent_bone is not None:          # rigid parts: gravity in their local frame
+    if parent_bone is not None:
         down = np.array(src.matrix_world.to_3x3().inverted() @ Vector((0, 0, -1.0)))
     for s_ in range(1, N_SHELLS + 1):
-        h = s_ / N_SHELLS
+        # slightly denser shell spacing near the outer tips where strands taper
+        h = (s_ / N_SHELLS) ** 0.92
         pos = co + (no * (stand * h)[:, None] + comb * (lie * h)[:, None]
                     + down * (droop * h * h)[:, None]) * L[:, None]
-        c = np.clip(col * (0.72 + 0.28 * h ** 0.7) * (1.0 + 0.10 * h ** 2), 0, 1)
+        # clean soft ambient-occlusion gradient: soft warm shadow at roots, luminous marshmallow tips
+        c = np.clip(col * (0.87 + 0.13 * (h ** 0.65)) * (1.0 + 0.06 * (h ** 2)), 0, 1)
         verts = {}
         for vi in used:
             v = bm.verts.new(pos[vi])
@@ -251,7 +251,7 @@ def grow(src, me, co, no, L, col, comb, stand, lie, droop, out_name, parent_bone
     ob = bpy.data.objects.new(out_name, fme)
     scene.collection.objects.link(ob)
     for s_ in range(1, N_SHELLS + 1):
-        fme.materials.append(fur_material(s_, (s_ - 0.5) / N_SHELLS * 0.95))
+        fme.materials.append(fur_material(s_, (s_ - 0.5) / N_SHELLS * 0.92))
     fme.color_attributes.active_color = fme.color_attributes["Coat"]
     fme.color_attributes.render_color_index = fme.color_attributes.find("Coat")
     if parent_bone is None:
@@ -271,7 +271,7 @@ def grow(src, me, co, no, L, col, comb, stand, lie, droop, out_name, parent_bone
 
 grow(body, me, co, no, L, col, comb, stand, lie, droop, "MuffinFur")
 
-# ---- ears: short velvet on the back, fringe along the rim, combed toward the tip ----
+# ---- ears: plush velvety cream back & soft fluffy rim ----
 for side in ("L", "R"):
     ear = bpy.data.objects[f"Ear_{side}"]
     em = ear.data
@@ -284,17 +284,16 @@ for side in ("L", "R"):
     eco = np.empty(n_ * 3, np.float32); em.vertices.foreach_get("co", eco); eco = eco.reshape(n_, 3)
     eno = np.empty(n_ * 3, np.float32); em.vertices.foreach_get("normal", eno); eno = eno.reshape(n_, 3)
     eL = np.empty(n_, np.float32); em.attributes["fur_len"].data.foreach_get("value", eL)
+    eL = eL * 1.45  # fluffier longhair ear backs & soft rim fur
     ecol = np.empty(n_ * 4, np.float32); em.color_attributes["Coat"].data.foreach_get("color", ecol)
     ecol = ecol.reshape(n_, 4)[:, :3]
     tip_dir = np.tile(np.array((0, 0, 1.0)), (n_, 1))
     ecomb = unit(tip_dir - eno * np.sum(tip_dir * eno, 1, keepdims=True))
-    estand = np.full(n_, 0.7)
+    estand = np.full(n_, 0.68)
     grow(ear, em, eco, eno, eL, ecol, ecomb, estand, np.sqrt(1 - estand ** 2), np.zeros(n_),
          f"EarFur_{side}", parent_bone=f"ear.{side}")
 
-# skin under the fur reads as dense undercoat, not bare skin
 skin = bpy.data.materials["Skin"]
 nt = skin.node_tree
 bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
-bsdf.inputs["Roughness"].default_value = 0.8
-
+bsdf.inputs["Roughness"].default_value = 0.85

@@ -36,6 +36,8 @@ pub struct GameEntity;
 pub enum Obstacle {
     Circle(Vec2, f32),
     Rect(Vec2, Vec2),
+    /// Oriented box in XZ centred at `center`, with local half-extents `half` rotated by `yaw` (Y-up).
+    Obb { center: Vec2, half: Vec2, yaw: f32 },
 }
 
 #[derive(Clone, Debug, Default)]
@@ -63,8 +65,21 @@ pub struct PropInfo {
     pub asset: String,
     /// width (x), height (y), depth (z) in metres
     pub size: [f32; 3],
-    /// trunk / base radius used for collision
+    /// trunk / base radius used for circular collision
     pub foot: f32,
+    /// local XZ centre of the ground-level trunk / base (important when canopy bbox is offset)
+    #[serde(default)]
+    pub foot_offset: [f32; 2],
+    /// local XZ width and depth of the ground-level footprint for oriented box collision
+    #[serde(default)]
+    pub foot_box: [f32; 2],
+    /// "circle" or "box"
+    #[serde(default = "default_shape")]
+    pub shape: String,
+}
+
+fn default_shape() -> String {
+    "circle".into()
 }
 
 #[derive(Resource, Default)]
@@ -166,6 +181,9 @@ impl Plugin for GamePlugin {
                     .run_if(in_state(Mode::Game)),
             )
             .add_systems(Update, (retire_sign_cameras, foliage_alpha.run_if(in_state(Mode::Game))));
+        if std::env::var_os("MUFFIN_DEBUG_COLLIDERS").is_some() {
+            app.add_systems(Update, draw_debug_colliders.run_if(in_state(Mode::Game)));
+        }
     }
 }
 
@@ -434,28 +452,7 @@ fn control_cat(
         game.idle_for += dt;
     }
 
-    let mut p = Vec2::new(game.pos.x, game.pos.z) + game.vel * dt;
-    for ob in &game.info.obstacles {
-        match *ob {
-            Obstacle::Circle(c, r) => {
-                let d = p - c;
-                let min = r + CAT_R;
-                if d.length_squared() < min * min {
-                    p = c + d.normalize_or(Vec2::X) * min;
-                }
-            }
-            Obstacle::Rect(lo, hi) => {
-                let (lo, hi) = (lo - Vec2::splat(CAT_R), hi + Vec2::splat(CAT_R));
-                if p.x > lo.x && p.x < hi.x && p.y > lo.y && p.y < hi.y {
-                    let pushes = [(p.x - lo.x, Vec2::new(lo.x, p.y)), (hi.x - p.x, Vec2::new(hi.x, p.y)),
-                                  (p.y - lo.y, Vec2::new(p.x, lo.y)), (hi.y - p.y, Vec2::new(p.x, hi.y))];
-                    p = pushes.iter().min_by(|a, b| a.0.total_cmp(&b.0)).unwrap().1;
-                }
-            }
-        }
-    }
-    let (lo, hi) = game.info.bounds;
-    p = p.clamp(lo, hi);
+    let p = resolve_obstacles(Vec2::new(game.pos.x, game.pos.z) + game.vel * dt, &game.info.obstacles, game.info.bounds);
 
     if keys.just_pressed(KeyCode::Space) && game.pos.y <= 0.001 {
         game.vy = 2.6;
@@ -657,5 +654,131 @@ fn retire_sign_cameras(mut cams: Query<(&mut Camera, &mut SignCam)>) {
             left.0 -= 1;
         }
     }
+}
+
+fn push_out_box(local: Vec2, half: Vec2, r: f32) -> Vec2 {
+    let clamped = local.clamp(-half, half);
+    let d = local - clamped;
+    let d2 = d.length_squared();
+    if d2 > 0.0 {
+        if d2 < r * r {
+            return clamped + d * (r / d2.sqrt());
+        }
+        return local;
+    }
+    let dx = half.x - local.x.abs();
+    let dz = half.y - local.y.abs();
+    if dx < dz {
+        Vec2::new(if local.x >= 0.0 { half.x + r } else { -half.x - r }, local.y)
+    } else {
+        Vec2::new(local.x, if local.y >= 0.0 { half.y + r } else { -half.y - r })
+    }
+}
+
+pub(crate) fn point_hits_obstacle(p: Vec2, ob: &Obstacle, r: f32) -> bool {
+    match *ob {
+        Obstacle::Circle(c, rad) => (p - c).length_squared() < (rad + r) * (rad + r),
+        Obstacle::Rect(lo, hi) => {
+            let center = (lo + hi) * 0.5;
+            let half = (hi - lo) * 0.5;
+            let local = p - center;
+            let d = local - local.clamp(-half, half);
+            d.length_squared() < r * r
+        }
+        Obstacle::Obb { center, half, yaw } => {
+            let rel = p - center;
+            let (s, c) = yaw.sin_cos();
+            let local = Vec2::new(rel.x * c - rel.y * s, rel.x * s + rel.y * c);
+            let d = local - local.clamp(-half, half);
+            d.length_squared() < r * r
+        }
+    }
+}
+
+fn resolve_obstacles(mut p: Vec2, obstacles: &[Obstacle], bounds: (Vec2, Vec2)) -> Vec2 {
+    let (blo, bhi) = bounds;
+    for _ in 0..3 {
+        for ob in obstacles {
+            match *ob {
+                Obstacle::Circle(c, r) => {
+                    let d = p - c;
+                    let min = r + CAT_R;
+                    if d.length_squared() < min * min {
+                        p = c + d.normalize_or(Vec2::X) * min;
+                    }
+                }
+                Obstacle::Rect(lo, hi) => {
+                    let center = (lo + hi) * 0.5;
+                    let half = (hi - lo) * 0.5;
+                    p = center + push_out_box(p - center, half, CAT_R);
+                }
+                Obstacle::Obb { center, half, yaw } => {
+                    let rel = p - center;
+                    let (s, c) = yaw.sin_cos();
+                    // R_y(-yaw) * (rel.x, 0, rel.y)
+                    let local = Vec2::new(rel.x * c - rel.y * s, rel.x * s + rel.y * c);
+                    let pushed = push_out_box(local, half, CAT_R);
+                    // R_y(+yaw) * (pushed.x, 0, pushed.y)
+                    p = center + Vec2::new(pushed.x * c + pushed.y * s, -pushed.x * s + pushed.y * c);
+                }
+            }
+        }
+        p = p.clamp(blo, bhi);
+    }
+    p
+}
+
+fn draw_debug_colliders(mut gizmos: Gizmos, game: Res<Game>) {
+    let y = 0.08;
+    let col_circle = Color::srgb(0.1, 1.0, 0.35);
+    let col_rect = Color::srgb(0.15, 0.85, 1.0);
+    let col_obb = Color::srgb(1.0, 0.75, 0.15);
+    let col_bounds = Color::srgb(1.0, 0.25, 0.4);
+    for ob in &game.info.obstacles {
+        match *ob {
+            Obstacle::Circle(c, r) => {
+                gizmos.circle(
+                    Isometry3d::new(Vec3::new(c.x, y, c.y), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+                    r,
+                    col_circle,
+                );
+            }
+            Obstacle::Rect(lo, hi) => {
+                let pts = [
+                    Vec3::new(lo.x, y, lo.y),
+                    Vec3::new(hi.x, y, lo.y),
+                    Vec3::new(hi.x, y, hi.y),
+                    Vec3::new(lo.x, y, hi.y),
+                    Vec3::new(lo.x, y, lo.y),
+                ];
+                gizmos.linestrip(pts, col_rect);
+            }
+            Obstacle::Obb { center, half, yaw } => {
+                let (s, c) = yaw.sin_cos();
+                let to_w = |lx: f32, lz: f32| {
+                    Vec3::new(center.x + lx * c + lz * s, y, center.y - lx * s + lz * c)
+                };
+                let pts = [
+                    to_w(-half.x, -half.y),
+                    to_w(half.x, -half.y),
+                    to_w(half.x, half.y),
+                    to_w(-half.x, half.y),
+                    to_w(-half.x, -half.y),
+                ];
+                gizmos.linestrip(pts, col_obb);
+            }
+        }
+    }
+    let (blo, bhi) = game.info.bounds;
+    gizmos.linestrip(
+        [
+            Vec3::new(blo.x, y + 0.03, blo.y),
+            Vec3::new(bhi.x, y + 0.03, blo.y),
+            Vec3::new(bhi.x, y + 0.03, bhi.y),
+            Vec3::new(blo.x, y + 0.03, bhi.y),
+            Vec3::new(blo.x, y + 0.03, blo.y),
+        ],
+        col_bounds,
+    );
 }
 

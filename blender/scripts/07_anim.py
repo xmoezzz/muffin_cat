@@ -153,9 +153,9 @@ def walk(t, p):
     pose["spine_01"] = [(Z, 3 * S(TAU * p))]
     pose["spine_02"] = [(Z, -3 * S(TAU * p))]
     pose["chest"] = [(Z, 2 * S(TAU * p + 0.5))]
-    pose["neck"] = [(X, 4), (Z, -2 * S(TAU * p))]
-    pose["head"] = [(X, 1.5 * S(TAU * 2 * p))]
-    pose.update(tail_wave(p, 10, 4, base_pitch=22, speed=1, lag=0.1))
+    pose["neck"] = [(X, 5), (Z, -2 * S(TAU * p))]
+    pose["head"] = [(X, -3 + 1.2 * S(TAU * 2 * p))]
+    pose.update(tail_wave(p, 10, 4, base_pitch=16, speed=1, lag=0.1))
     pose["_root_loc"] = (0, 0, 0.004 * S(TAU * 2 * p))
     pose["_breath"] = 0.3 * S(TAU * 2 * p)
     return pose
@@ -192,32 +192,43 @@ def sit(t, p):
                                      (Z, 24 + 6 * S(TAU * p - i * 0.5) * (i / 5))]
     pose["head"] = pose["head"] + [(Z, 8 * S(TAU * p))]
     pose["ear.L"] = [(Y, -14 * max(0.0, S(TAU * p * 2 + 1)) ** 12)]
-    pose.update(lids(max(blink_curve(p, 0.55, 0.05), 0.15)))
+    pose.update(lids(blink_curve(p, 0.55, 0.05)))
     pose["_breath"] = S(TAU * p * 3)
     return pose
 
-# ------------------------------------------------------------------ SLEEP (loaf, 5 s loop)
+# ------------------------------------------------------------------ SLEEP (cozy loaf, 5 s loop)
 def sleep(t, p):
+    br = S(TAU * p * 2)
     pose = {
-        "_root_loc": (0, 0.0, -0.085),
-        "spine_01": [(X, 2)],
-        "neck": [(X, 12)],
-        "head": [(X, 6), (Z, -12), (Y, -8)],
-        # front paws tucked under the chest ("loaf")
+        "_root_loc": (0, 0.0, -0.092),
+        # gentle relaxed loaf curve: chin nestled snugly onto chest ruff, sleeping face clearly visible!
+        "spine_01": [(X, 2), (Z, -4)],
+        "spine_02": [(X, 2), (Z, -4)],
+        "chest": [(X, 2), (Z, -3)],
+        "neck": [(X, 12 + 1.0 * br), (Z, -5)],
+        "head": [(X, 3 + 0.6 * br), (Z, -10), (Y, -12)],
+        # front paws tucked snugly under the chest ("loaf")
         "upperarm.L": [(X, 36)], "upperarm.R": [(X, 36)],
         "forearm.L": [(X, -96)], "forearm.R": [(X, -96)],
-        "hand.L": [(X, 33)], "hand.R": [(X, 33)],
-        # hind legs folded flat like the sit, hips level
-        "thigh.L": [(X, -55), (Y, -6)], "thigh.R": [(X, -55), (Y, 6)],
-        "shin.L": [(X, 40)], "shin.R": [(X, 40)],
-        "foot.L": [(X, -44)], "foot.R": [(X, -44)],
+        "hand.L": [(X, 34)], "hand.R": [(X, 34)],
+        # hind legs folded flat & cozy
+        "thigh.L": [(X, -56), (Y, -6)], "thigh.R": [(X, -56), (Y, 6)],
+        "shin.L": [(X, 42)], "shin.R": [(X, 42)],
+        "foot.L": [(X, -45)], "foot.R": [(X, -45)],
         "toe.L": [(X, 50)], "toe.R": [(X, 50)],
-        "ear.L": [(Y, -10)], "ear.R": [(Y, 10)],
+        # softly relaxed sleeping ears
+        "ear.L": [(Y, -12), (X, 5)], "ear.R": [(Y, 12), (X, 5)],
     }
+    # wrap big fluffy plume tail warmly forward around her visible flank on the floor
+    pitches = (-32, 16, 10, 4, 2, 0)
+    yaws    = (-24, -26, -24, -20, -14, -8)
     for i in range(6):
-        pose[f"tail_{i + 1:02d}"] = [(X, -26 if i == 0 else -3), (Z, 26 + 2 * S(TAU * p) * (i / 5))]
+        pose[f"tail_{i + 1:02d}"] = [
+            (X, pitches[i]),
+            (Z, yaws[i] + 1.5 * S(TAU * p) * (i / 5)),
+        ]
     pose.update(lids(1.0))
-    pose["_breath"] = 1.4 * S(TAU * p * 2)
+    pose["_breath"] = 1.5 * br
     return pose
 
 # ------------------------------------------------------------------ PET (2 s, happy lean into the hand)
