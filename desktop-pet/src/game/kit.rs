@@ -236,7 +236,15 @@ impl<'a, 'w, 's> Kit<'a, 'w, 's> {
             });
         }
         if collide {
-            self.block_circle(pos.x, pos.z, (p.foot * scale).clamp(0.1, 1.5));
+            let rot = Quat::from_rotation_y(yaw);
+            let off = rot * Vec3::new(p.foot_offset[0], 0.0, p.foot_offset[1]) * scale;
+            let c = Vec2::new(pos.x + off.x, pos.z + off.z);
+            if p.shape == "box" && p.foot_box[0] > 0.0 && p.foot_box[1] > 0.0 {
+                let half = Vec2::new(p.foot_box[0], p.foot_box[1]) * 0.5 * scale;
+                self.block_obb(c, half, yaw);
+            } else {
+                self.block_circle(c.x, c.y, (p.foot * scale).max(0.08));
+            }
         }
         Vec3::from(p.size) * scale
     }
@@ -291,6 +299,14 @@ impl<'a, 'w, 's> Kit<'a, 'w, 's> {
         let h = Vec2::new(size.x, size.z) * 0.5;
         let c = Vec2::new(center.x, center.z);
         self.info.obstacles.push(Obstacle::Rect(c - h, c + h));
+    }
+
+    pub fn block_obb(&mut self, center: Vec2, half: Vec2, yaw: f32) {
+        self.info.obstacles.push(Obstacle::Obb { center, half, yaw });
+    }
+
+    pub fn is_blocked(&self, pos: Vec2, margin: f32) -> bool {
+        self.info.obstacles.iter().any(|ob| super::point_hits_obstacle(pos, ob, margin))
     }
 
     pub fn treat(&mut self, pos: Vec3) {

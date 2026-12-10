@@ -65,7 +65,7 @@ fn stone_lantern(k: &mut Kit, x: f32, z: f32, stone: &Handle<StandardMaterial>, 
     k.cone(Vec3::new(x, 1.64, z), 0.52, 0.32, 6, stone);
     k.ball(Vec3::new(x, 2.02, z), 0.07, stone);
     k.light(Vec3::new(x, 1.45, z), srgb(255, 170, 90), 9_000.0, 7.0, true);
-    k.block_circle(x, z, 0.42);
+    k.block_rect(Vec3::new(x, 0.0, z), Vec3::new(0.7, 2.0, 0.7));
 }
 
 fn chochin(k: &mut Kit, pos: Vec3, radius: f32, color: Color, nits: f32, light: f32, sway: bool) {
@@ -110,7 +110,11 @@ fn vending_machine(k: &mut Kit, pos: Vec3, facing: f32) {
     let e = k.cube_rot(pos + Vec3::Y * 0.9, Vec3::new(1.0, 1.8, 0.75), rot, &body);
     let _ = e;
     k.cube_unit_uv(pos + Vec3::Y * 1.0 + rot * Vec3::new(0.0, 0.0, 0.38), Vec3::new(0.86, 1.4, 0.02), rot, &face);
-    k.block_rect(pos + Vec3::Y * 0.9, Vec3::new(1.1, 1.8, 1.1));
+    k.block_obb(Vec2::new(pos.x, pos.z), Vec2::new(0.5, 0.375), facing);
+}
+
+fn near_any(p: Vec2, pts: &[Vec2], r: f32) -> bool {
+    pts.iter().any(|&q| (p - q).length_squared() < r * r)
 }
 
 /// A random variant of a scanned CC0 model with a random heading.
@@ -123,12 +127,32 @@ fn scan(k: &mut Kit, asset: &str, pos: Vec3, scale: f32, collide: bool) {
 /// Scatter `n` copies of `asset` in a rectangle, keeping a corridor |x| < keep_clear free.
 #[allow(clippy::too_many_arguments)]
 fn scatter(k: &mut Kit, asset: &str, n: usize, lo: Vec2, hi: Vec2, keep_clear: f32, scale: (f32, f32), collide: bool) {
+    scatter_avoid(k, asset, n, lo, hi, keep_clear, scale, collide, &[], 0.0);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn scatter_avoid(
+    k: &mut Kit,
+    asset: &str,
+    n: usize,
+    lo: Vec2,
+    hi: Vec2,
+    keep_clear: f32,
+    scale: (f32, f32),
+    collide: bool,
+    avoid: &[Vec2],
+    avoid_r: f32,
+) {
     for _ in 0..n {
         let x = k.rng.random_range(lo.x..hi.x);
         if x.abs() < keep_clear {
             continue;
         }
         let z = k.rng.random_range(lo.y..hi.y);
+        let p = Vec2::new(x, z);
+        if collide && (k.is_blocked(p, 0.9) || near_any(p, avoid, avoid_r)) {
+            continue;
+        }
         let s = k.rng.random_range(scale.0..scale.1);
         scan(k, asset, Vec3::new(x, 0.0, z), s, collide);
     }
@@ -191,7 +215,7 @@ fn shrine(k: &mut Kit) {
         k.cube(Vec3::new(x, 0.45, -16.5), Vec3::new(0.9, 0.9, 0.9), &stone);
         k.put(Sphere::new(0.4).mesh().uv(16, 12), &stone, Transform::from_xyz(x, 1.2, -16.5).with_scale(Vec3::new(0.9, 1.1, 1.3)));
         k.ball(Vec3::new(x, 1.75, -16.75), 0.3, &stone);
-        k.block_circle(x, -16.5, 0.65);
+        k.block_rect(Vec3::new(x, 0.0, -16.5), Vec3::new(0.9, 1.8, 0.9));
     }
 
     // haiden (worship hall)
@@ -201,6 +225,7 @@ fn shrine(k: &mut Kit) {
     for i in 0..5 {
         k.cube(Vec3::new(0.0, 0.09 + i as f32 * 0.18, hz + 3.5 + 0.3 * (5 - i) as f32), Vec3::new(4.0, 0.18, 0.3), &dark_wood);
     }
+    k.block_rect(Vec3::new(0.0, 0.0, hz + 4.325), Vec3::new(4.0, 0.9, 1.65));
     for x in [-5.0f32, -2.5, 0.0, 2.5, 5.0] {
         for zz in [hz + 3.1, hz - 3.1] {
             if x == 0.0 && zz > hz {
@@ -244,8 +269,13 @@ fn shrine(k: &mut Kit) {
         for x in [-5.5f32, 5.5] {
             chochin(k, Vec3::new(x, 2.3, z), 0.25, srgb(255, 120, 60), 220.0, 5_000.0, false);
             k.pillar(Vec3::new(x, 0.0, z), 0.05, 2.0, &dark_wood);
+            k.block_circle(x, z, 0.07);
         }
     }
+    let shrine_treats = [
+        Vec2::new(-1.0, 6.3), Vec2::new(2.0, 0.7), Vec2::new(-2.4, -4.5), Vec2::new(0.6, -10.0),
+        Vec2::new(-4.5, -13.5), Vec2::new(4.4, -19.5), Vec2::new(-1.5, -18.1), Vec2::new(6.5, 2.0),
+    ];
     // sacred forest: scanned firs standing in for sugi
     let mut spots = Vec::new();
     for _ in 0..30 {
@@ -256,6 +286,9 @@ fn shrine(k: &mut Kit) {
         spots.push(Vec2::new(-22.0 + i as f32 * 4.0 + k.rng.random_range(-1.0..1.0), -36.0 - (i % 2) as f32 * 3.5));
     }
     for p in spots {
+        if near_any(p, &shrine_treats, 1.8) {
+            continue;
+        }
         let s = k.rng.random_range(0.75..1.05);
         // variants: a = 226k tris, b = 133k, c = 44k (see manifest) -> mostly c
         let r: f32 = k.rng.random();
@@ -263,18 +296,18 @@ fn shrine(k: &mut Kit) {
         let yaw = k.rng.random_range(0.0..std::f32::consts::TAU);
         k.model("fir_tree_01", variant, Vec3::new(p.x, 0.0, p.y), yaw, s, true);
     }
-    // undergrowth along the approach and under the trees
+    // undergrowth along the approach and under the trees (plants have no collision)
     scatter(k, "fern_02", 70, Vec2::new(-14.0, -30.0), Vec2::new(14.0, 14.0), 4.2, (0.8, 1.4), false);
     scatter(k, "grass_medium_01", 140, Vec2::new(-12.0, -30.0), Vec2::new(12.0, 14.0), 2.0, (1.0, 1.8), false);
-    scatter(k, "shrub_02", 18, Vec2::new(-14.0, -30.0), Vec2::new(14.0, 12.0), 6.5, (0.7, 1.1), true);
-    scatter(k, "rock_moss_set_02", 14, Vec2::new(-14.0, -30.0), Vec2::new(14.0, 12.0), 6.5, (0.5, 0.9), true);
-    scatter(k, "rock_moss_set_01", 6, Vec2::new(-24.0, -38.0), Vec2::new(24.0, 16.0), 9.0, (0.6, 1.0), true);
-    scatter(k, "tree_stump_01", 4, Vec2::new(-20.0, -34.0), Vec2::new(20.0, 14.0), 8.0, (0.8, 1.1), true);
-    scatter(k, "dead_tree_trunk", 3, Vec2::new(-20.0, -34.0), Vec2::new(20.0, 14.0), 8.0, (0.9, 1.1), false);
+    scatter(k, "shrub_02", 18, Vec2::new(-14.0, -30.0), Vec2::new(14.0, 12.0), 6.5, (0.7, 1.1), false);
+    scatter_avoid(k, "rock_moss_set_02", 14, Vec2::new(-14.0, -30.0), Vec2::new(14.0, 12.0), 7.0, (0.5, 0.9), true, &shrine_treats, 1.8);
+    scatter_avoid(k, "rock_moss_set_01", 6, Vec2::new(-24.0, -38.0), Vec2::new(24.0, 16.0), 9.0, (0.6, 1.0), true, &shrine_treats, 2.2);
+    scatter_avoid(k, "tree_stump_01", 4, Vec2::new(-20.0, -34.0), Vec2::new(20.0, 14.0), 8.0, (0.8, 1.1), true, &shrine_treats, 1.8);
+    scatter_avoid(k, "dead_tree_trunk", 3, Vec2::new(-20.0, -34.0), Vec2::new(20.0, 14.0), 8.5, (0.9, 1.1), true, &shrine_treats, 2.2);
     sky::build(k, Sky::Moon, Vec3::new(-0.16, 0.24, -0.96));
     k.fireflies(60, Vec2::new(-9.0, -30.0), Vec2::new(9.0, 12.0));
-    for p in [(-1.0, 6.3), (2.0, 0.7), (-2.4, -4.5), (0.6, -10.0), (-4.5, -13.5), (4.4, -19.5), (-1.5, -19.8), (6.5, 2.0)] {
-        k.treat(Vec3::new(p.0, 0.0, p.1));
+    for p in shrine_treats {
+        k.treat(Vec3::new(p.x, 0.0, p.y));
     }
 }
 
@@ -349,18 +382,20 @@ fn campus(k: &mut Kit) {
     // entrance portal facing the mall (+Z): recessed dark opening, stone jambs, square pillars
     let front = hz + r;
     k.cube(Vec3::new(0.0, 2.7, front - 0.6), Vec3::new(9.0, 5.4, 1.4), &portal_dark);
+    k.block_rect(Vec3::new(0.0, 0.0, front - 0.6), Vec3::new(9.0, 5.4, 1.4));
     for x in [-4.8f32, 4.8] {
         k.cube(Vec3::new(x, 2.8, front + 0.1), Vec3::new(1.0, 5.6, 1.2), &stone);
+        k.block_rect(Vec3::new(x, 0.0, front + 0.1), Vec3::new(1.0, 5.6, 1.2));
     }
     k.cube(Vec3::new(0.0, 5.75, front + 0.1), Vec3::new(10.6, 0.5, 1.2), &stone);
     for x in [-2.4f32, 0.0, 2.4] {
         k.cube(Vec3::new(x, 2.7, front + 0.05), Vec3::new(0.6, 5.4, 0.6), &stone);
-        k.block_circle(x, front + 0.05, 0.4);
+        k.block_rect(Vec3::new(x, 0.0, front + 0.05), Vec3::new(0.6, 5.4, 0.6));
     }
     let lobby = k.glow(srgb(255, 220, 170), 2.0);
     k.panel(Vec3::new(0.0, 2.3, front - 1.25), Vec2::new(8.6, 4.4), 0.0, &lobby);
     k.light(Vec3::new(0.0, 4.5, front + 1.5), srgb(255, 225, 180), 20_000.0, 10.0, false);
-    k.info.obstacles.push(super::Obstacle::Circle(Vec2::new(0.0, hz), r + 0.3));
+    k.info.obstacles.push(super::Obstacle::Circle(Vec2::new(0.0, hz), r + 0.05));
     let hall_sign = k.sign("椎木講堂", UVec2::new(1024, 256), srgb(60, 40, 32), srgb(235, 225, 210), 150.0, false, true, 4.0);
     k.panel(Vec3::new(0.0, 6.6, front + 0.72), Vec2::new(3.2, 0.8), 0.0, &hall_sign);
 
@@ -383,7 +418,8 @@ fn campus(k: &mut Kit) {
         }
     }
     k.cube(Vec3::new(-24.0, 15.3, -26.0), Vec3::new(3.4, 0.6, 7.0), &concrete);
-    k.block_rect(Vec3::new(-24.0, 0.0, -26.0), Vec3::new(10.0, 1.0, 6.6));
+    k.block_rect(Vec3::new(-24.0, 0.0, -26.0), Vec3::new(10.0, 10.0, 6.0));
+    k.block_rect(Vec3::new(-24.0, 0.0, -26.0), Vec3::new(3.0, 15.0, 6.6));
 
     // campus sign at the entrance
     k.cube(Vec3::new(-5.0, 0.6, 14.0), Vec3::new(4.6, 1.2, 0.8), &concrete);
@@ -402,14 +438,23 @@ fn campus(k: &mut Kit) {
         }
         z -= 9.0;
     }
+    let campus_treats = [
+        Vec2::new(2.0, 10.0), Vec2::new(-12.0, 8.0), Vec2::new(13.0, -2.0), Vec2::new(-3.5, -6.0),
+        Vec2::new(6.0, -18.0), Vec2::new(-9.0, -20.0), Vec2::new(18.0, 15.0), Vec2::new(-16.0, -6.0),
+    ];
     for _ in 0..22 {
         let side = if k.rng.random::<bool>() { 1.0 } else { -1.0 };
-        let x = side * k.rng.random_range(10.5..20.5);
-        let z = k.rng.random_range(-8.0..16.0);
+        let x = side * k.rng.random_range(11.5..17.6);
+        let z = k.rng.random_range(-7.5..15.0);
+        let p = Vec2::new(x, z);
+        if near_any(p, &campus_treats, 2.4) {
+            continue;
+        }
         let s = k.rng.random_range(1.5..2.1);
         scan(k, "island_tree_02", Vec3::new(x, 0.0, z), s, true);
     }
-    scatter(k, "shrub_02", 16, Vec2::new(-21.0, -8.0), Vec2::new(21.0, 16.0), 10.2, (0.6, 0.9), true);
+    // shrubs and grass have no collision
+    scatter(k, "shrub_02", 16, Vec2::new(-21.0, -8.0), Vec2::new(21.0, 16.0), 10.2, (0.6, 0.9), false);
     scatter(k, "grass_medium_02", 120, Vec2::new(-22.0, -8.0), Vec2::new(22.0, 16.0), 9.5, (1.2, 2.0), false);
     // benches and planters along the mall
     for z in [12.0f32, 3.0, -6.0, -15.0] {
@@ -428,13 +473,13 @@ fn campus(k: &mut Kit) {
             k.put(Torus::new(0.03, 0.33).mesh(), &tyre, Transform::from_xyz(-19.6 + dx, 0.36, z).with_rotation(Quat::from_rotation_z(FRAC_PI_2)));
         }
         k.cube(Vec3::new(-19.6, 0.62, z), Vec3::new(1.0, 0.05, 0.05), &metal);
-        k.block_rect(Vec3::new(-19.6, 0.0, z), Vec3::new(1.4, 1.0, 0.3));
+        k.block_rect(Vec3::new(-19.6, 0.0, z), Vec3::new(1.12, 1.0, 0.72));
     }
     vending_machine(k, Vec3::new(9.0, 0.0, 22.5), PI);
     vending_machine(k, Vec3::new(10.2, 0.0, 22.5), PI);
     sky::build(k, Sky::MilkyWay, Vec3::new(0.5, 0.55, -0.6));
-    for p in [(2.0, 10.0), (-12.0, 8.0), (13.0, -2.0), (-3.5, -6.0), (6.0, -18.0), (-9.0, -20.0), (18.0, 15.0), (-16.0, -6.0)] {
-        k.treat(Vec3::new(p.0, 0.0, p.1));
+    for p in campus_treats {
+        k.treat(Vec3::new(p.x, 0.0, p.y));
     }
 }
 
@@ -444,7 +489,8 @@ fn shotengai(k: &mut Kit) {
     k.info.title = "夜の商店街";
     k.info.spawn = Vec3::new(0.0, 0.0, 32.0);
     k.info.spawn_yaw = PI;
-    k.info.bounds = (Vec2::new(-3.6, -30.0), Vec2::new(3.6, 34.0));
+    // flush with the shop facades (±4.4 minus CAT_R) and aligned with the far end of the street (-28.0)
+    k.info.bounds = (Vec2::new(-4.2, -27.6), Vec2::new(4.2, 34.0));
     k.info.sky = srgb(30, 16, 22);
     k.info.fog = srgb(46, 26, 30);
     k.info.fog_density = 0.028;
@@ -458,8 +504,15 @@ fn shotengai(k: &mut Kit) {
     let pole = k.mat(srgb(110, 108, 100), 0.8);
     let wire = k.mat(srgb(15, 15, 15), 0.6);
     k.ground(Vec3::ZERO, Vec2::new(14.0, 80.0), &wet);
-    k.cube(Vec3::new(-4.0, 0.06, 0.0), Vec3::new(0.3, 0.12, 64.0), &curb);
-    k.cube(Vec3::new(4.0, 0.06, 0.0), Vec3::new(0.3, 0.12, 64.0), &curb);
+    // low flush granite edge strip tucked neatly against the shopfronts (no 12 cm step clipping props/paws)
+    k.cube(Vec3::new(-4.22, 0.015, -1.0), Vec3::new(0.34, 0.03, 66.0), &curb);
+    k.cube(Vec3::new(4.22, 0.015, -1.0), Vec3::new(0.34, 0.03, 66.0), &curb);
+
+    let street_treats = [
+        Vec2::new(1.5, 20.0), Vec2::new(-2.5, 13.0), Vec2::new(2.8, 6.0), Vec2::new(-1.0, -1.0),
+        Vec2::new(2.0, -8.0), Vec2::new(-2.8, -14.0), Vec2::new(0.5, -20.0), Vec2::new(-1.8, -25.0),
+    ];
+    let pole_zs = [18.0f32, 2.0, -14.0];
 
     let m = ShopMats::new(k);
     let kinds = [
@@ -468,17 +521,22 @@ fn shotengai(k: &mut Kit) {
         ShopKind::Kimono, ShopKind::Drugstore, ShopKind::Laundry, ShopKind::Cafe, ShopKind::Tobacco,
     ];
     let mut n = 0usize;
+    let street_end = -28.0f32;
     for side in [-1.0f32, 1.0] {
         let mut z = 26.0;
-        while z > -27.0 {
+        while z > street_end + 0.05 {
             let kind = kinds[(n * 7 + if side > 0.0 { 3 } else { 0 }) % kinds.len()];
             n += 1;
-            let w = match kind {
+            let mut w = match kind {
                 ShopKind::Tobacco | ShopKind::Snack => k.rng.random_range(3.2..3.8),
                 ShopKind::Konbini | ShopKind::GameCenter | ShopKind::Drugstore => k.rng.random_range(6.0..7.2),
                 _ => k.rng.random_range(4.2..5.4),
             };
-            shop(k, &m, kind, side, z - w / 2.0, w);
+            // finish both sides symmetrically at street_end with no tiny sliver shop
+            if z - street_end < w + 3.2 {
+                w = z - street_end;
+            }
+            shop(k, &m, kind, side, z - w / 2.0, w, &pole_zs, &street_treats);
             z -= w;
         }
     }
@@ -508,11 +566,11 @@ fn shotengai(k: &mut Kit) {
         z -= 6.0;
     }
     // utility poles + sagging wires
-    for z in [18.0f32, 2.0, -14.0] {
+    for z in pole_zs {
         for x in [-3.7f32, 3.7] {
             k.pillar(Vec3::new(x, 0.0, z), 0.13, 9.0, &pole);
             k.cube(Vec3::new(x, 8.2, z), Vec3::new(1.2, 0.1, 0.1), &pole);
-            k.block_circle(x, z, 0.18);
+            k.block_circle(x, z, 0.14);
         }
     }
     for y in [8.25f32, 7.9] {
@@ -524,14 +582,14 @@ fn shotengai(k: &mut Kit) {
     let arch = k.mat(srgb(60, 40, 30), 0.6);
     for x in [-3.9f32, 3.9] {
         k.pillar(Vec3::new(x, 0.0, 28.5), 0.2, 6.5, &arch);
-        k.block_circle(x, 28.5, 0.25);
+        k.block_circle(x, 28.5, 0.21);
     }
     let gate = k.sign("夜市 商店街", UVec2::new(1024, 200), srgb(120, 20, 18), srgb(250, 225, 160), 130.0, false, true, 70.0);
     k.cube(Vec3::new(0.0, 6.2, 28.5), Vec3::new(8.4, 1.3, 0.25), &arch);
     k.panel(Vec3::new(0.0, 6.2, 28.64), Vec2::new(8.2, 1.2), 0.0, &gate);
     sky::build(k, Sky::CityGlow, Vec3::new(0.3, 0.7, 0.4));
-    for p in [(1.5, 20.0), (-2.5, 13.0), (2.8, 6.0), (-1.0, -1.0), (2.0, -8.0), (-2.8, -14.0), (0.5, -20.0), (-1.8, -25.0)] {
-        k.treat(Vec3::new(p.0, 0.0, p.1));
+    for p in street_treats {
+        k.treat(Vec3::new(p.x, 0.0, p.y));
     }
 }
 
@@ -586,7 +644,8 @@ impl ShopMats {
 }
 
 /// One shop on either side of the street. `side` = -1 (left, facing +X) or +1 (right).
-fn shop(k: &mut Kit, m: &ShopMats, kind: ShopKind, side: f32, zc: f32, w: f32) {
+#[allow(clippy::too_many_arguments)]
+fn shop(k: &mut Kit, m: &ShopMats, kind: ShopKind, side: f32, zc: f32, w: f32, pole_zs: &[f32], treats: &[Vec2]) {
     let face = side * 4.4;                      // facade plane x
     let out = -side;                            // direction toward the street
     let yaw = if side < 0.0 { FRAC_PI_2 } else { -FRAC_PI_2 }; // panels facing the street
@@ -717,9 +776,13 @@ fn shop(k: &mut Kit, m: &ShopMats, kind: ShopKind, side: f32, zc: f32, w: f32) {
             k.cube_unit_uv(at(0.06, 1.4, 0.0), Vec3::new(0.04, 2.6, gw), Quat::IDENTITY, &neon_wall);
             let sign = k.sign("ゲームセンター", UVec2::new(1024, 192), srgb(15, 5, 30), srgb(80, 255, 240), 130.0, false, false, 25.0);
             k.panel(at(0.22, 3.6, 0.0), Vec2::new(gw * 0.9, 0.7), yaw, &sign);
-            // crane games out front
+            // crane games out front (skip any slot that would intersect a utility pole)
             let glass = k.glow(srgb(200, 230, 255), 2.0);
             for dz in [-1.2f32, 1.2] {
+                let cz = zc + dz;
+                if pole_zs.iter().any(|&pz| (cz - pz).abs() < 0.85) {
+                    continue;
+                }
                 k.cube(at(0.6, 0.9, dz), Vec3::new(0.8, 1.8, 0.8), &glass);
                 k.block_rect(at(0.6, 0.0, dz), Vec3::new(0.8, 1.0, 0.8));
             }
@@ -745,10 +808,11 @@ fn shop(k: &mut Kit, m: &ShopMats, kind: ShopKind, side: f32, zc: f32, w: f32) {
             let stripes = k.image(64, 8, |x, _| if (x / 8) % 2 == 0 { [220, 40, 40, 255] } else { [245, 240, 230, 255] });
             let awning = k.textured(stripes, None, 0.8);
             k.cube_rot(at(0.7, 2.6, 0.0), Vec3::new(1.6, 0.06, gw), Quat::from_rotation_z(-side * 0.3), &awning);
-            k.cube(at(0.3, 0.5, 0.0), Vec3::new(0.6, 1.0, gw * 0.8), &m.cedar);
+            k.cube(at(0.26, 0.5, 0.0), Vec3::new(0.52, 1.0, gw * 0.8), &m.cedar);
+            k.block_rect(at(0.26, 0.0, 0.0), Vec3::new(0.52, 1.0, gw * 0.8));
             k.panel(at(0.10, 1.7, 0.0), Vec2::new(gw, 1.6), yaw, &m.window_warm);
             let sign = k.sign("たこ焼き", UVec2::new(512, 160), srgb(250, 240, 220), srgb(200, 60, 20), 120.0, false, true, 5.0);
-            k.panel(at(0.62, 1.02, 0.0), Vec2::new(1.6, 0.4), yaw, &sign);
+            k.panel(at(0.54, 1.02, 0.0), Vec2::new(1.6, 0.4), yaw, &sign);
             if lit { k.light(at(0.8, 2.2, 0.0), srgb(255, 190, 120), 6_000.0, 4.5, false); }
         }
         ShopKind::Tobacco => {
@@ -779,25 +843,46 @@ fn shop(k: &mut Kit, m: &ShopMats, kind: ShopKind, side: f32, zc: f32, w: f32) {
             let sign = k.sign("喫茶 ひだまり", UVec2::new(768, 160), srgb(40, 25, 18), srgb(240, 220, 170), 110.0, false, true, 5.8);
             k.panel(at(0.17, 3.15, 0.0), Vec2::new(gw * 0.8, 0.45), yaw, &sign);
             let board = k.sign("本日の\nケーキ", UVec2::new(256, 320), srgb(25, 35, 30), srgb(240, 240, 230), 60.0, false, false, 4.0);
-            k.panel(at(1.1, 0.55, gw / 2.0 - 0.4), Vec2::new(0.5, 0.65), yaw, &board);
+            let bz = gw / 2.0 - 0.4;
+            k.cube(at(0.85, 0.36, bz), Vec3::new(0.12, 0.72, 0.52), &m.dark_cedar);
+            k.panel(at(0.92, 0.38, bz), Vec2::new(0.48, 0.62), yaw, &board);
+            k.block_rect(at(0.85, 0.0, bz), Vec3::new(0.18, 0.72, 0.52));
             if lit { k.light(at(0.8, 2.2, 0.0), srgb(255, 200, 140), 5_000.0, 4.5, false); }
         }
     }
 
-    // street clutter in front of some shops
+    // street clutter in front of some shops (skip shops that already have protruding front furniture,
+    // keep clear of utility poles & treats, and leave plants non-colliding)
     let front = face + out * 0.6;
-    match k.rng.random_range(0..6) {
-        0 => {
-            scan(k, "wine_barrel_01", Vec3::new(front, 0.0, zc + w / 2.0 - 0.6), 0.9, true);
+    let roll = k.rng.random_range(0..6);
+    if matches!(kind, ShopKind::Takoyaki | ShopKind::GameCenter) {
+        return;
+    }
+    let z_hi = zc + w / 2.0 - 0.65;
+    let z_lo = zc - w / 2.0 + 0.65;
+    let clear_for = |x: f32, z: f32| {
+        !pole_zs.iter().any(|&pz| (z - pz).abs() < 1.15)
+            && !near_any(Vec2::new(x, z), treats, 1.0)
+            && !(kind == ShopKind::Cafe && (z - (zc + gw / 2.0 - 0.4)).abs() < 0.9)
+    };
+    match roll {
+        0 if clear_for(front, z_hi) => {
+            scan(k, "wine_barrel_01", Vec3::new(front, 0.0, z_hi), 0.9, true);
         }
-        1 => {
-            scan(k, "potted_plant_02", Vec3::new(front, 0.0, zc - w / 2.0 + 0.6), 0.9, true);
+        1 if clear_for(front, z_lo) => {
+            scan(k, "potted_plant_02", Vec3::new(front, 0.0, z_lo), 0.9, false);
         }
         2 => {
-            scan(k, "wooden_crate_01", Vec3::new(front, 0.0, zc + w / 2.0 - 0.6), 1.0, true);
-            scan(k, "planter_pot_clay", Vec3::new(front, 0.0, zc - w / 2.0 + 0.6), 1.2, false);
+            if clear_for(front, z_hi) {
+                k.model("wooden_crate_01", 0, Vec3::new(face + out * 0.32, 0.0, z_hi), yaw, 1.0, true);
+            }
+            if clear_for(front, z_lo) {
+                scan(k, "planter_pot_clay", Vec3::new(front, 0.0, z_lo), 1.2, false);
+            }
         }
-        3 if !modern => vending_machine(k, Vec3::new(face + out * 0.5, 0.0, zc + w / 2.0 - 0.7), yaw),
+        3 if !modern && clear_for(face + out * 0.42, z_hi) => {
+            vending_machine(k, Vec3::new(face + out * 0.42, 0.0, z_hi), yaw);
+        }
         _ => {}
     }
 }
